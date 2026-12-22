@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RANGES, series, baseline, changes } from './history.js';
+import Past from './past.jsx';
 
 const num = n => (n == null ? 'n/a' : Math.round(n).toLocaleString());
 const signed = n => (n > 0 ? '+' : '') + num(n);
@@ -13,7 +14,7 @@ function Picker({ value, set }) {
   return <div className="picker">{Object.keys(RANGES).map(k => <button key={k} aria-pressed={k === value} onClick={() => set(k)}>{k}</button>)}</div>;
 }
 // Lines break across gaps, so missing periods are never filled in.
-function Chart({ title, lines, field, span, invert }) {
+export function Chart({ title, lines, field, span, invert, maxGap, format = when }) {
   const [at, setAt] = useState(null);
   const all = lines.flatMap(l => l.pts);
   if (all.length < 2) return <section><h3>{title}</h3><p>Collecting data. {all.length} snapshot in this range so far.</p></section>;
@@ -21,7 +22,7 @@ function Chart({ title, lines, field, span, invert }) {
   const t0 = Math.min(...ts), t1 = Math.max(...ts), lo = Math.min(...vs), hi = Math.max(...vs);
   const x = t => 5 + (590 * (t - t0)) / (t1 - t0 || 1);
   const y = v => { const f = (v - lo) / (hi - lo || 1); return 5 + 150 * (invert ? f : 1 - f); };
-  const gap = span > RANGES['24h'] ? 108e5 : 6e5;
+  const gap = maxGap ?? (span > RANGES['24h'] ? 108e5 : 6e5);
   const near = at == null ? null : ts.reduce((a, b) => (Math.abs(x(b) - at) < Math.abs(x(a) - at) ? b : a));
   return <section><h3>{title}</h3><small>{invert ? `Top #${lo}, bottom #${hi}` : `High ${num(hi)}, low ${num(lo)}`}</small>
     <svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label={title}
@@ -29,8 +30,8 @@ function Chart({ title, lines, field, span, invert }) {
       {lines.map((l, i) => <path key={l.name} stroke={COLORS[i]} d={l.pts.map((p, j) => `${j && p.t - l.pts[j - 1].t <= gap ? 'L' : 'M'}${x(p.t)} ${y(p[field])}h0`).join('')} />)}
       {near != null && <path stroke="#777" d={`M${x(near)} 0V160`} />}
     </svg>
-    <small>{when(t0)} to {when(t1)}</small>
-    <small>{near == null ? 'Tap the chart for values.' : `${when(near)}: ${lines.map(l => `${l.name} ${num(l.pts.find(p => p.t === near)?.[field])}`).join(', ')}`}</small>
+    <small>{format(t0)} to {format(t1)}</small>
+    <small>{near == null ? 'Tap the chart for values.' : `${format(near)}: ${lines.map(l => `${l.name} ${num(l.pts.find(p => p.t === near)?.[field])}`).join(', ')}`}</small>
   </section>;
 }
 
@@ -95,6 +96,8 @@ export default function Pages({ page, data, snaps, status, favs, star, cmp, togg
         <button onClick={() => { location.hash = `watchlist=${g.id}`; }}>Set alert</button>
       </div>
       <div className="cards">{facts.map(([k, v]) => <div className="card" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+      <Past key={g.id} id={g.id} />
+      <h2>Recorded in this browser</h2>
       <Picker value={range} set={setRange} />
       <Chart title="Players" field="players" span={span} lines={[{ name: 'Players', pts }]} />
       <Chart title="Rank" field="rank" span={span} invert lines={[{ name: 'Rank', pts }]} />
