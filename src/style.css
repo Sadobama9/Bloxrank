@@ -18,5 +18,23 @@ background:linear-gradient(90deg,#8b5cf626,#38bdf826) 0 100%/var(--share,0) 3px 
 .ccu{color:var(--up);font-size:17px;text-align:right}.stat{text-align:right}.row .up{color:var(--up)}.row .down{color:var(--down)}.row .new{color:var(--blue)}
 .play{background:var(--violet);border-color:var(--violet);color:#090d1f;font-weight:600}
 .skel{background:var(--panel);margin-bottom:6px;border-radius:8px;opacity:.6}
-@media(max-width:700px){.row{grid-template-columns:34px 48px minmax(0,1fr) auto}.ccu{font-size:15px}.stat{text-align:left}.stat small{display:inline!important;margin-left:4px}.row button{grid-column:1}.play{grid-column:4;text-align:center}.podium{gap:6px;font-size:13px}.podium img{width:64px}}
+@media(max-width:700px){
+main{padding:12px}h1{font-size:26px;margin:8px 0 2px}strong{font-size:22px}
+nav{padding:8px 12px;gap:8px}nav b{font-size:20px}nav span{font-size:12px}
+button,input,select,.play{min-height:44px;font-size:16px}
+.tools{display:grid;grid-template-columns:1fr 1fr}.tools input,.tools button{grid-column:1/-1;min-width:0;width:100%}.tools select{min-width:0}
+.warn{flex-wrap:wrap}
+.podium{grid-template-columns:1fr;gap:8px;margin:12px 0}
+.podium a{display:grid;grid-template-columns:28px 56px minmax(0,1fr);grid-template-areas:"r i n" "r i c";column-gap:10px;row-gap:2px;align-items:center;text-align:left;padding:10px}
+.podium i{grid-area:r;position:static;font-size:24px}.podium img{grid-area:i;width:56px}.podium b{grid-area:n}.podium em{grid-area:c}
+.row{grid-template-columns:30px 52px auto auto minmax(0,1fr) auto;grid-template-areas:"rank img name name name star" "rank img ccu visits liked play";gap:4px 8px;padding:10px 0;contain-intrinsic-size:auto 120px}
+.rank{grid-area:rank;font-size:17px}.row img,.row .img{grid-area:img;width:52px;height:52px;align-self:start}
+.name{grid-area:name;min-width:0}.name b{white-space:normal;line-height:1.25}
+.ccu{grid-area:ccu}.ccu+.stat{grid-area:visits}.stat+.stat{grid-area:liked}
+.ccu,.stat{text-align:left;font-size:13px;white-space:nowrap}.ccu{font-size:15px}
+.row .ccu small,.row .stat small{display:none}
+.ccu::before{content:"● ";font-size:9px}.ccu+.stat::after{content:" visits";color:var(--mute)}.stat+.stat::before{content:"👍 "}
+.row button{grid-area:star;justify-self:end;width:44px;padding:0}
+.play{grid-area:play;display:grid;place-items:center;padding:0 16px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
