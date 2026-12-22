@@ -1,33 +1,13 @@
-// All games tracked by RoWatcher: list, search, sort and single-game lookup.
-const BASE = 'https://rowatcher.com/api/v1/games';
-const num = v => (v == null ? null : Number(v));
-export const norm = g => ({
-  id: Number(g.universeId), placeId: g.rootPlaceId, name: g.name, creator: g.creatorName || 'Unknown',
-  playing: num(g.playing), visits: num(g.visits), favorites: num(g.favorites),
-  rating: g.likeRatio == null ? null : Number(g.likeRatio) * 100,
-  genre: g.genre && g.genre !== 'All' ? g.genre : null, subgenre: g.subgenre || null,
-  icon: String(g.iconUrl || '').startsWith('https://') ? g.iconUrl : null,
-  description: (g.description || '').slice(0, 1500), created: g.robloxCreatedAt, seen: g.firstSeen, checked: g.lastScraped,
-  revenue: num(g.estimatedMonthlyRevenueUsd), confidence: g.revenueEstimate?.confidence || null,
-});
-export default async function handler(req, res) {
-  const p = new URL(req.url, 'http://x').searchParams;
-  const id = p.get('id');
-  res.setHeader('Cache-Control', 'no-store');
-  if (id && !/^\d+$/.test(id)) return res.status(400).json({ error: 'Invalid game ID' });
-  const sort = ['playing', 'visits', 'favorites', 'likeRatio'].includes(p.get('sort')) ? p.get('sort') : 'playing';
-  const q = new URLSearchParams({ page: String(Math.max(1, Math.floor(Number(p.get('page'))) || 1)), sort });
-  const search = (p.get('search') || '').trim().slice(0, 80);
-  if (search) q.set('search', search);
-  try {
-    const r = await fetch(id ? `${BASE}/${id}` : `${BASE}?${q}`, { signal: AbortSignal.timeout(8000) });
-    if (id && r.status === 404) return res.status(404).json({ error: 'RoWatcher doesn’t track this game' });
-    if (!r.ok) throw new Error(`RoWatcher returned ${r.status}`);
-    const body = await r.json();
-    const data = body.data ?? body;
-    if (id ? !data?.universeId : !Array.isArray(data)) throw new Error('Unexpected response format');
-    // Cached 10 minutes to stay inside RoWatcher's daily request limit.
-    res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=3600');
-    res.status(200).json(id ? { game: norm(data) } : { games: data.filter(g => !g.optedOut).map(norm) });
-  } catch (e) { res.status(502).json({ error: e.message }); }
-}
+import {discover,get} from './games.js';
+import {cached,json,roliRows,validId,cacheResponse} from '../lib/providers.js';
+import {randomInt} from 'node:crypto';
+const ROB='https://games.roblox.com/v1/games';
+const norm=g=>({id:g.id,placeId:g.rootPlaceId,name:g.name,creator:g.creator?.name||'Unknown',playing:g.playing,visits:g.visits,favorites:g.favoritedCount,rating:null,genre:g.genre_l1||g.genre,description:g.description,created:g.created,updated:g.updated,maxPlayers:g.maxPlayers});
+async function catalog(){return cached('rolimons',600000,async()=>{const rows=roliRows(await json('https://api.rolimons.com/games/v1/gamelist'));if(!rows.length)throw new Error('Empty catalog');return rows;});}
+async function fallback(){const {ids}=await discover();const games=[];for(let i=0;i<Math.min(ids.length,250);i+=50){const body=await get(`${ROB}?universeIds=${ids.slice(i,i+50)}`,1);games.push(...(body.data||[]).filter(g=>g.rootPlaceId).map(norm));}return games;}
+async function details(id,place){if(place){const r=await get(`https://apis.roblox.com/universes/v1/places/${place}/universe`,1);id=r.universeId;}if(!validId(id))return null;const g=(await get(`${ROB}?universeIds=${id}`,1)).data?.[0];if(!g?.rootPlaceId)return null;const out=norm(g);await Promise.allSettled([get(`${ROB}/votes?universeIds=${id}`,1).then(v=>{const r=v.data?.[0],total=r?.upVotes+r?.downVotes;if(total>0)out.rating=100*r.upVotes/total;}),get(`https://thumbnails.roblox.com/v1/games/icons?universeIds=${id}&size=150x150&format=Png&isCircular=false`,1).then(v=>{out.icon=v.data?.find(x=>x.state==='Completed')?.imageUrl||null;})]);return out;}
+export default async function handler(req,res){const p=new URL(req.url,'http://x').searchParams,id=p.get('id'),place=p.get('place');res.setHeader('Cache-Control','no-store');if((id!==null&&!validId(id))||(place!==null&&!validId(place)))return res.status(400).json({error:'Invalid game ID'});try{if(id||place){const game=await details(id,place);if(!game)return res.status(404).json({error:'Game not found'});cacheResponse(res,120);return res.status(200).json({game});}
+let rows,source;try{rows=await catalog();source='Rolimon’s tracked catalog';}catch{rows=await cached('roblox-catalog-fallback',120000,fallback);source='Roblox chart candidates (fallback)';}
+if(p.get('random')==='1'){if(!rows.length)throw new Error('No games available');const exclude=Number(p.get('exclude'));const options=rows.filter(g=>g.placeId!==exclude);const pool=options.length?options:rows;const pick=pool[randomInt(pool.length)];return res.status(200).json({game:pick,coverage:rows.length,source});}
+const search=(p.get('search')||'').trim().toLowerCase().slice(0,80),sort=p.get('sort')==='name'?'name':'playing',page=Math.min(10000,Math.max(1,Math.floor(Number(p.get('page')))||1));const filtered=rows.filter(g=>!search||g.name.toLowerCase().includes(search)).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):b.playing-a.playing||a.placeId-b.placeId);const start=(page-1)*30;cacheResponse(res,600);return res.status(200).json({games:filtered.slice(start,start+30),done:start+30>=filtered.length,coverage:rows.length,source});
+}catch(e){return res.status(502).json({error:'Game catalog temporarily unavailable',detail:e.message});}}

@@ -6,7 +6,7 @@ let cache = null, pool = null, pending = null, retryAt = 0, lastError = '';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const chunk = (a, n = 50) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-async function get(url, tries = 3) {
+export async function get(url, tries = 3) {
   for (let i = 0; ; i++) {
     let wait = 1500 * 2 ** i, retry = true;
     try {
@@ -24,7 +24,7 @@ async function get(url, tries = 3) {
 }
 
 // Candidates come from two chart requests, so Roblox is not hit with a burst. Kept 10 minutes.
-async function discover() {
+export async function discover() {
   if (pool && Date.now() - pool.at < 600000) return pool;
   const q = 'sessionId=bloxrank&device=computer&country=all';
   const rows = new Map();

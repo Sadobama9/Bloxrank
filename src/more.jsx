@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
-import { baseline, changes } from './history.js';
+import { useState } from 'react';
+import {useRemote} from './remote.js';
 import { List } from './pages.jsx';
-import { met } from './alerts.js';
 
 const num = n => n.toLocaleString();
-const read = () => { try { return JSON.parse(localStorage.getItem('br-names')) || {}; } catch { return {}; } };
 
 function Bars({ title, items }) {
   const max = Math.max(1, ...items.map(i => i[1]));
@@ -12,21 +10,18 @@ function Bars({ title, items }) {
     <span>{label}</span><b>{note}</b><i style={{ width: `${(100 * v) / max}%` }} /></div>)}</section>;
 }
 
-export default function More({ page, param, data, snaps, favs, star, alerts, setAlerts, log, clearLog, notify, setNotify }) {
+export default function More({ page, data, favs, star }) {
   const games = data?.games || [];
   const [f, setF] = useState({ genre: '', players: '', rating: '' });
   const [pick, setPick] = useState(null);
-  const [form, setForm] = useState({ game: param || '', type: 'players', target: '' });
-  const [msg, setMsg] = useState('');
-  const names = { ...read(), ...Object.fromEntries(games.map(g => [g.id, g.name])) };
-  useEffect(() => { try { localStorage.setItem('br-names', JSON.stringify(Object.fromEntries([...favs, ...alerts.map(a => a.game)].map(id => [id, names[id]])))); } catch {} });
+  const trends=useRemote(page==='discover'?'/api/trends?range=1h':null);
   if (!data) return <p>No data yet. This page fills in after the first successful update.</p>;
   const genres = [...new Set(games.map(g => g.genre).filter(Boolean))].sort();
   const total = games.reduce((s, g) => s + g.playing, 0);
 
   if (page === 'discover') {
     const pool = games.filter(g => (!f.genre || g.genre === f.genre) && g.playing >= Number(f.players) && (!f.rating || (g.rating != null && g.rating >= Number(f.rating))));
-    const moved = changes(games, baseline(snaps, 36e5, Date.parse(data.updatedAt)));
+    const moved = trends.data?.historyUnavailable?null:trends.data?.rows;
     const choose = () => { const others = pool.filter(g => g.id !== pick?.id); const from = others.length ? others : pool; setPick(from[Math.floor(Math.random() * from.length)]); };
     const playing = g => num(g.playing);
     return <><h1>Discover</h1>
@@ -38,8 +33,8 @@ export default function More({ page, param, data, snaps, favs, star, alerts, set
       {!pool.length && <p>No tracked games match these filters.</p>}
       {pick && <div className="card hero">{pick.icon && <img src={pick.icon} alt="" />}<div><h3><a href={`#game-${pick.id}`}>{pick.name}</a></h3><small>{num(pick.playing)} playing</small><br /><a className="play" href={`https://www.roblox.com/games/${pick.placeId}`} target="_blank" rel="noreferrer">Play on Roblox</a></div></div>}
       <div className="cards">
-        {moved ? <List title="Trending in the last hour" items={moved.filter(g => g.diff > 0).sort((a, b) => b.diff - a.diff)} show={g => `+${num(g.diff)}`} />
-          : <section className="card"><h3>Trending</h3><p>Collecting data. Needs about an hour of history.</p></section>}
+        {moved ? <List title="Trending in the last hour (DevStack)" items={moved.filter(g => g.pct > 0).sort((a, b) => b.pct - a.pct)} show={g => `+${g.pct.toFixed(1)}%`} />
+          : <section className="card"><h3>Trending</h3><p>{(trends.error||trends.data?.historyUnavailable) ? "Historical trends unavailable." : "Loading shared trends…"}</p></section>}
         <List title={`Popular: ${f.genre || 'all genres'}`} items={games.filter(g => !f.genre || g.genre === f.genre)} show={playing} />
         <List title="Highest rated" items={games.filter(g => g.rating != null).sort((a, b) => b.rating - a.rating)} show={g => `${Math.round(g.rating)}%`} />
         <List title="Recently updated" items={games.filter(g => g.updated).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))} show={g => new Date(g.updated).toLocaleDateString()} />
@@ -54,40 +49,5 @@ export default function More({ page, param, data, snaps, favs, star, alerts, set
       <Bars title="Genres" items={group('genre')} /><Bars title="Most popular creators" items={group('creator')} />
     </div></>;
   }
-  const add = () => {
-    const a = { id: Date.now(), game: Number(form.game), type: form.type, target: Math.floor(Number(form.target)) };
-    if (!a.game || !(a.target > 0)) return setMsg('Choose a game and enter a number above zero.');
-    const g = games.find(x => x.id === a.game);
-    setAlerts(x => [...x, { ...a, met: !!g && met(a, g) }]); setForm({ ...form, target: '' }); setMsg('');
-  };
-  const enable = async () => {
-    try {
-      if ((await Notification.requestPermission()) !== 'granted') return setMsg('Notifications are blocked in your browser settings.');
-      await navigator.serviceWorker.register('/sw.js'); setNotify(true); setMsg('');
-    } catch { setMsg('This browser doesn’t support notifications.'); }
-  };
-  return <><h1>Watchlist</h1>
-    {!favs.length && <p>Tap the star on any game to watch it.</p>}
-    <div className="cards">{favs.map(id => { const g = games.find(x => x.id === id); return <div className="card" key={id}>
-      {g ? <a href={`#game-${id}`}>{g.name}</a> : <a href={`#game-${id}`}>{names[id] || `Game ${id}`}</a>}
-      <b>{g ? `${num(g.playing)} playing, #${g.rank}` : 'Outside the current top 100'}</b><button onClick={() => star(id)}>Remove</button></div>; })}</div>
-
-    <h2>Alerts</h2>
-    <div className="actions">
-      <select aria-label="Game" value={form.game} onChange={e => setForm({ ...form, game: e.target.value })}><option value="">Choose a game</option>{games.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-      <select aria-label="Alert type" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}><option value="players">Players at least</option><option value="rank">Rank reaches</option></select>
-      <input type="number" min="1" aria-label="Target" placeholder="Number" value={form.target} onChange={e => setForm({ ...form, target: e.target.value })} />
-      <button onClick={add}>Add alert</button>
-      <button onClick={notify ? () => setNotify(false) : enable}>{notify ? 'Turn off notifications' : 'Enable notifications'}</button>
-    </div>
-    {msg && <p role="alert">{msg}</p>}
-    <p>Alerts are checked only while BloxRank is open. Phones may pause background tabs. Nothing is sent after you close it.</p>
-    {alerts.map(a => <div className="actions" key={a.id}><span>{names[a.game] || `Game ${a.game}`}: {a.type === 'rank' ? 'rank' : 'players'} {a.met ? '(reached)' : ''}</span>
-      <input type="number" min="1" aria-label="Edit target" defaultValue={a.target} onBlur={e => { const target = Math.floor(Number(e.target.value)); const g = games.find(x => x.id === a.game);
-        if (target > 0 && target !== a.target) setAlerts(x => x.map(y => y.id === a.id ? { ...a, target, met: !!g && met({ ...a, target }, g) } : y)); }} />
-      <button onClick={() => setAlerts(x => x.filter(y => y.id !== a.id))}>Remove</button></div>)}
-
-    <h2>Notification history</h2>
-    {log.length ? <><ul>{log.map((n, i) => <li key={i}>{new Date(n.t).toLocaleString()}: {n.text}</li>)}</ul><button onClick={clearLog}>Clear history</button></> : <p>No alerts have fired yet.</p>}
-  </>;
+  return <><h1>Watchlist</h1><p>This session only. No account, browser storage or background monitoring is used.</p>{!favs.length&&<p>Tap a star to watch a game during this visit.</p>}<div className="cards">{favs.map(id=>{const g=games.find(x=>x.id===id);return <div className="card" key={id}><a href={`#game-${id}`}>{g?.name||`Game ${id}`}</a><b>{g?`${num(g.playing)} playing, #${g.rank}`:'Outside the current leaderboard'}</b><button onClick={()=>star(id)}>Remove</button></div>;})}</div></>;
 }

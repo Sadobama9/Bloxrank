@@ -1,70 +1,17 @@
-import { useEffect, useState } from 'react';
-import { share } from './pages.jsx';
+import {useEffect,useState} from 'react';
+import {share} from './pages.jsx';
+import {get,useRemote} from './remote.js';
 import Past from './past.jsx';
-
-const num = n => (n == null ? 'Unavailable' : Math.round(n).toLocaleString());
-const date = d => (d ? new Date(d).toLocaleDateString() : 'Unavailable');
-const get = async url => {
-  const r = await fetch(url);
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error);
-  return d;
-};
-const credit = <p><small>Data by <a href="https://rowatcher.com" target="_blank" rel="noreferrer">RoWatcher</a>.</small></p>;
-let saved = { search: '', sort: 'playing' }; // keeps your search when you come back
-
-export default function Browse() {
-  const [text, setText] = useState(saved.search);
-  const [query, setQuery] = useState({ ...saved, page: 1 });
-  const [s, setS] = useState({ games: [], busy: true });
-  useEffect(() => {
-    let live = true;
-    saved = { search: query.search, sort: query.sort };
-    setS(x => ({ games: query.page === 1 ? [] : x.games, busy: true }));
-    get(`/api/catalog?${new URLSearchParams(query)}`).then(d => live && setS(x => {
-      const have = new Set(x.games.map(g => g.id)), more = d.games.filter(g => !have.has(g.id));
-      return { games: [...x.games, ...more], done: !more.length };
-    })).catch(e => live && setS(x => ({ games: x.games, error: e.message || 'Request failed' })));
-    return () => { live = false; };
-  }, [query]);
-  const find = () => setQuery({ ...query, search: text.trim(), page: 1 });
-  return <><h1>All games</h1>
-    <div className="tools">
-      <input type="search" aria-label="Search all games" placeholder="Search all tracked games" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && find()} />
-      <button onClick={find}>Search</button>
-      <select aria-label="Sort by" value={query.sort} onChange={e => setQuery({ ...query, sort: e.target.value, page: 1 })}>
-        <option value="playing">Players</option><option value="visits">Visits</option><option value="favorites">Favorites</option><option value="likeRatio">Like rating</option></select>
-    </div>
-    {s.games.map(g => <div className="card hero" key={g.id}>{g.icon && <img src={g.icon} alt="" loading="lazy" />}
-      <div><a href={`#game-${g.id}`}><b>{g.name}</b></a><br /><small>by {g.creator}{g.genre && `, ${g.genre}`}</small><br /><em>{num(g.playing)} playing</em></div></div>)}
-    {s.busy && <p>Loading games.</p>}
-    {s.error && <p className="warn">Couldn’t load games: {s.error}<button onClick={() => setQuery({ ...query })}>Retry</button></p>}
-    {!s.busy && !s.error && !s.games.length && <p>No tracked games match that search.</p>}
-    {!s.busy && !s.error && !s.done && !!s.games.length && <button onClick={() => setQuery({ ...query, page: query.page + 1 })}>Load more</button>}
-    {credit}</>;
+const num=n=>n==null?'Unavailable':Math.round(n).toLocaleString();
+const date=d=>d?new Date(d).toLocaleDateString():'Unavailable';
+const link=g=>g.id?`#game-${g.id}`:`#place-${g.placeId}`;
+const play=g=>`https://www.roblox.com/games/${g.placeId}`;
+export default function Browse(){const [random,setRandom]=useState({}),[text,setText]=useState(''),[query,setQuery]=useState({search:'',sort:'playing',page:1}),[s,setS]=useState({games:[],busy:true});
+ const surprise=async()=>{const exclude=random.game?.placeId;setRandom({busy:true});try{setRandom(await get(`/api/catalog?random=1${exclude?`&exclude=${exclude}`:''}`));}catch(e){setRandom({error:e.message});}};
+ useEffect(()=>{let live=true;setS(x=>({...x,games:query.page===1?[]:x.games,busy:true,error:null}));get(`/api/catalog?${new URLSearchParams(query)}`).then(d=>live&&setS(x=>{const have=new Set(x.games.map(g=>g.placeId));return {...d,games:[...x.games,...d.games.filter(g=>!have.has(g.placeId))]};})).catch(e=>live&&setS(x=>({...x,busy:false,error:e.message})));return()=>{live=false;};},[query]);
+ const find=()=>setQuery({...query,search:text.trim(),page:1});
+ return <><h1>All games</h1><button className="surprise" onClick={surprise} disabled={random.busy}>{random.busy?'Finding a game…':'Surprise Me'}</button><p><small>Random from the available tracked catalog, including games outside the Top 100. Not every Roblox experience is publicly indexed.</small></p>{random.error&&<p className="warn">{random.error}</p>}{random.game&&<div className="card hero">{random.game.icon&&<img src={random.game.icon} alt=""/>}<div><h3><a href={link(random.game)}>{random.game.name}</a></h3><p>{num(random.game.playing)} playing</p><a className="play" href={play(random.game)} target="_blank" rel="noreferrer">Play on Roblox</a><p><small>{random.source} · {num(random.coverage)} candidates</small></p></div></div>}
+ <div className="tools"><input type="search" aria-label="Search all games" placeholder="Search tracked games" value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>e.key==='Enter'&&find()}/><button onClick={find}>Search</button><select aria-label="Sort by" value={query.sort} onChange={e=>setQuery({...query,sort:e.target.value,page:1})}><option value="playing">Players</option><option value="name">Name</option></select></div>
+ {s.source&&<p><small>{s.source}: {num(s.coverage)} games. Catalog-wide visits and rating sorts are not available from this provider.</small></p>}{s.games.map(g=><div className="card hero" key={g.placeId}>{g.icon&&<img src={g.icon} alt="" loading="lazy"/>}<div><a href={link(g)}><b>{g.name}</b></a><br/><em>{num(g.playing)} playing</em></div></div>)}{s.busy&&<p>Loading games…</p>}{s.error&&<p className="warn">{s.error} <button onClick={()=>setQuery({...query})}>Retry</button></p>}{!s.busy&&!s.error&&!s.games.length&&<p>No matching games.</p>}{!s.busy&&!s.error&&!s.done&&!!s.games.length&&<button onClick={()=>setQuery({...query,page:query.page+1})}>Load more</button>}<p><small>Catalog by <a href="https://www.rolimons.com/games" target="_blank" rel="noreferrer">Rolimon’s</a>; game details from Roblox.</small></p></>;
 }
-
-export function AnyGame({ id, favs, star }) {
-  const [s, setS] = useState({});
-  useEffect(() => { let live = true; get(`/api/catalog?id=${id}`).then(d => live && setS(d)).catch(e => live && setS({ error: e.message })); return () => { live = false; }; }, [id]);
-  const g = s.game;
-  if (!g) return <p>{s.error ? `Couldn’t load this game: ${s.error}` : 'Loading game.'}</p>;
-  const watch = () => {
-    try { localStorage.setItem('br-names', JSON.stringify({ ...JSON.parse(localStorage.getItem('br-names') || '{}'), [g.id]: g.name })); } catch {}
-    star(g.id);
-  };
-  const facts = [['Playing', num(g.playing)], ['Visits', num(g.visits)], ['Favorites', num(g.favorites)],
-    ['Liked', g.rating == null ? 'Unavailable' : `${Math.round(g.rating)}%`], ['Genre', g.genre || 'Unavailable'], ['Subgenre', g.subgenre || 'Unavailable'],
-    ['Created', date(g.created)], ['Tracked since', date(g.seen)], ['Last checked', date(g.checked)],
-    ['Estimated monthly earnings', g.revenue == null ? 'Unavailable' : `$${g.revenue.toLocaleString()}${g.confidence ? ` (${g.confidence} confidence)` : ''}`]];
-  return <><div className="hero">{g.icon && <img src={g.icon} alt="" />}<div><h1>{g.name}</h1><small>by {g.creator}</small></div></div>
-    <div className="actions">
-      <a className="play" href={`https://www.roblox.com/games/${g.placeId}`} target="_blank" rel="noreferrer">Play on Roblox</a>
-      <button aria-pressed={favs.includes(g.id)} onClick={watch}>★ Favorite</button>
-      <button onClick={() => share(location.href)}>Share</button>
-    </div>
-    <div className="cards">{facts.map(([k, v]) => <div className="card" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
-    <Past id={g.id} />
-    {g.description && <p className="desc">{g.description}</p>}
-    {credit}</>;
-}
+export function AnyGame({id,place,initial,favs,star,cmp=[],toggle}){const s=useRemote(id?`/api/catalog?id=${id}`:`/api/catalog?place=${place}`),g=s.data?.game||initial;if(!g)return <p>{s.error||'Loading game…'} {s.error&&<button onClick={s.retry}>Retry</button>}</p>;const facts=[['Playing',num(g.playing)],['Visits',num(g.visits)],['Favorites',num(g.favorites)],['Liked',g.rating==null?'Unavailable':`${Math.round(g.rating)}%`],['Genre',g.genre||'Unavailable'],['Server size',num(g.maxPlayers)],['Created',date(g.created)],['Updated',date(g.updated)]];return <><div className="hero">{g.icon&&<img src={g.icon} alt=""/>}<div><h1>{g.name}</h1><small>by {g.creator}</small></div></div><div className="actions"><a className="play" href={play(g)} target="_blank" rel="noreferrer">Play on Roblox</a><button aria-pressed={favs.includes(g.id)} onClick={()=>star(g.id)}>★ Favorite</button>{toggle&&initial&&<button aria-pressed={cmp.includes(g.id)} onClick={()=>toggle(g.id)}>Compare</button>}<button onClick={()=>share(location.href)}>Share</button></div><div className="cards">{facts.map(([k,v])=><div className="card" key={k}><small>{k}</small><b>{v}</b></div>)}</div><Past key={g.id} id={g.id}/>{g.description&&<p className="desc">{g.description}</p>}</>;}

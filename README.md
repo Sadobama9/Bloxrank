@@ -1,44 +1,21 @@
-# BloxRank
-Live ranking of the busiest Roblox games. Unofficial fan project, not affiliated with Roblox Corporation.
+# BloxRank — API-only update
 
-## Structure
-    api/games.js      serverless proxy, ranking, cache, retries
-    src/App.jsx       dashboard
-    src/logic.js      search, sort, rank movement
-    src/style.css, src/main.jsx, index.html
-    vite.config.js    also serves /api/games locally
-    test.mjs          tests with mocked Roblox responses
+Unofficial Roblox fan project. React/Vite, Vercel serverless functions. **No database, cron service, API keys, environment variables, accounts, browser persistence, or user-side historical collection required.**
 
-## Run locally (Node 20+)
-    npm install
-    npm test
-    npm run dev       # open http://localhost:5173
+## Deploy to your existing GitHub / Vercel project
 
-No environment variables, keys or cookies are needed.
+1. Extract the ZIP, open the folder, and upload its contents (not the enclosing folder) to the root of the existing repository. Commit the changes on the branch Vercel deploys.
+2. Vercel should deploy automatically using the existing integration. Framework: Vite; build command: `npm run build`; output: `dist`. The included `vercel.json` sets a function timeout, not a scheduler.
+3. Open the site and try Overview, Trending, Games > Surprise Me, and an individual game page. Check `/api/games`, `/api/trends?range=24h`, `/api/catalog?random=1`, and `/api/past?id=994732206&range=24h` on your own domain. Historical outages are clearly indicated. A successful fallback trend response has `historyUnavailable: true`, not measured growth.
+4. If you previously deployed the database version (not required), remove obsolete `api/collect.js`, `api/history.js`, `lib/store.js` and its cron configuration. This package overwrites the original local storage modules with inert files so no old code is used. No secrets should be committed.
 
-## Deploy free on Vercel
-1. Create a GitHub repository and upload the contents of this folder (without node_modules).
-2. Sign in at vercel.com with GitHub, choose Add New > Project, and import it.
-3. Keep the detected Vite preset and click Deploy.
-4. Open `https://<your-site>/api/games` to check that live data arrives.
+## Sources and coverage
 
-Hobby plan: free, personal non-commercial use only (no ads or sales). It includes 1,000,000 function calls and 4 CPU-hours a month; see https://vercel.com/docs/plans/hobby
+- Official Roblox chart and game APIs: live leaderboard, metadata, votes and thumbnails. Checks up to 150 chart candidates; not a complete worldwide leaderboard. Existing 120-second server cache; warm-instance stale fallback, not guaranteed after cold starts.
+- DevStack (https://devstack.works/api-docs): publicly documented keyless history and trend API. Historical points are provider observations, not visitor snapshots. Overview/Trending use the provider's top-playing chart, then batched details for 1h/24h/7d. Seven-day change means today's average compared with the same day last week. Approximate absolute gains/losses derive from rounded provider percentages; weekly absolute values and historical rank movement/new entries are not inferred. If it fails, the official Roblox Top Trending chart is shown as a chart, not as historical growth. Game and comparison history support provider 24h/7d/30d ranges. The site does not promise data availability for every game. DevStack fair use asks for caching and roughly one request per second; requests are cached, serialized within a warm instance, with cooldown on HTTP 429. CDN caching reduces repeat invocations but cannot guarantee cross-instance quota enforcement without a shared coordination service.
+- Rolimon's (https://www.rolimons.com/games): tracked game list, keyless catalog endpoint `https://api.rolimons.com/games/v1/gamelist`, documented format in Roblox developer community. Catalog-wide search and player/name sorting, random sampling on the server, repeat avoidance. Catalog values are provider counts, not guaranteed real-time. The catalog is curated; random does not mean every Roblox experience. Fallback is up to 250 Roblox chart candidates. Detailed stats resolve place IDs to universe IDs through Roblox; Play links use root place IDs. Global catalog sorts by visits/favorites/ratings cannot be supported by the Rolimon's list; the live leaderboard retains visits and rating sorts. Individual game stats still show visits, favorites, ratings when supplied. The former unverified revenue estimates have been removed.
+- No client-side persistent data storage. Watchlist and comparison choices are temporary UI state; comparisons may be shared by URL. Persistent personal watchlists and notifications are not provided. No historical rank arrows or invented history.
 
-## Data and limits
-- Sources: apis.roblox.com explore-api (charts), games.roblox.com (details, votes), thumbnails.roblox.com.
-- The charts API is not in Roblox's official API reference and can change without notice. Review Roblox's terms before publishing.
-- Only games that appear on a chart are candidates.
-- Data is cached about 60 seconds. The refresh button cannot bypass that cache.
-- Roblox may rate limit shared hosting IPs. The last good data is then shown with a warning.
+## Development
 
-## Version 2.0
-Pages: Overview, Leaderboard, Trending, game pages (`#game-<universeId>`), Compare (`#compare=id,id`).
-
-History is stored in your own browser (IndexedDB), not shared between visitors. It is collected only while the site is open and visible. Snapshots are kept in full for 24 hours, then one per hour up to 30 days. A period shows "Collecting data" until a snapshot exists near its start. No new setup or Roblox requests are needed.
-
-Not built yet: alerts, Discover, genre analytics, themes, CSV export, installable app.
-
-## Phase 2
-Discover (`#discover`), Stats (`#stats`), Watchlist with alerts (`#watchlist`). Watchlist, alerts and the last 50 notifications are stored in your browser. Alerts are checked only while the site is open; there are no notifications after it is closed. The build creates `sw.js`, used only to show notifications.
-
-Still to come: themes, CSV export, installable app.
+Node 22 recommended. `npm ci`, `npm run dev`, `npm test`, `npm run build`. Vite development server includes the same four server routes. Tests mock upstream responses; they do not prove live API availability. All JavaScript syntax and JSX transpilation checks passed in the editing environment. The full Vite production build and external API smoke tests could not run there because network/DNS and dependencies were unavailable. Verify the live deployment on Vercel before relying on the data.
