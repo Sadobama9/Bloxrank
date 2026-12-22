@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Pages from './pages.jsx';
 import More from './more.jsx';
+import Directory from './directory.jsx';
 import { view } from './logic.js';
 
 const short = n => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
@@ -16,6 +17,7 @@ export default function App() {
   const [cmp, setCmp] = useState([]);
   const [hash, setHash] = useState(location.hash.slice(1));
   const page = hash.split('=')[0] || 'leaderboard';
+  const directory = ['players','groups'].includes(page);
   const running = useRef(false);
   useEffect(() => {
     const read = () => {
@@ -45,11 +47,12 @@ export default function App() {
     running.current = false;
   }, []);
   useEffect(() => {
+    if(directory) return;
     const tick = () => { if (!document.hidden) refresh(); };
     refresh(); const t = setInterval(tick, 60000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick); };
-  }, [refresh]);
+  }, [refresh,directory]);
 
   const data = snap?.data, games = data?.games || [];
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -61,19 +64,19 @@ export default function App() {
 
   return (<>
     <nav><b>BloxRank</b>
-      <span>{data ? `Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : 'Connecting'}</span>
-      <button onClick={refresh} disabled={busy}>{busy ? 'Refreshing' : 'Refresh'}</button>
-      <div className="tabs">{['overview', 'leaderboard', 'games', 'trending', 'discover', 'compare', 'stats', 'watchlist'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
+      {!directory && <><span>{data ? `Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : 'Connecting'}</span>
+      <button onClick={refresh} disabled={busy}>{busy ? 'Refreshing' : 'Refresh'}</button></>}
+      <div className="tabs">{['overview', 'leaderboard', 'games', 'trending', 'discover', 'compare', 'stats', 'watchlist', 'players', 'groups'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
     <main>
       {page === 'leaderboard' && <header>
         <h1>Roblox games people are playing now</h1>
         {data && <p><strong>{games.reduce((s, g) => s + g.playing, 0).toLocaleString()}</strong> players across {games.length} ranked games</p>}
       </header>}
-      {(error || stale) && <div className="warn" role="alert">
+      {!directory && (error || stale) && <div className="warn" role="alert">
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}
         <button onClick={refresh}>Retry</button></div>}
 
-      {['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
+      {directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
         status={!data ? 'Unavailable' : stale ? 'Stale' : 'Live'} /> : <>
       <section className="podium" aria-label="Top three">
         {games.slice(0, 3).map(g => <a key={g.id} href={link(g)} target="_blank" rel="noreferrer">
