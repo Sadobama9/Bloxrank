@@ -18,8 +18,8 @@ export default async function handler(req, res) {
     const r = await fetch(`https://rowatcher.com/api/v1/games/${id}/history.csv?days=${days}`, { signal: AbortSignal.timeout(8000) });
     if (!r.ok && r.status !== 404) throw new Error(`RoWatcher returned ${r.status}`);
     const rows = r.ok ? parse(await r.text()) : [];
-    // Cached for an hour to stay well inside RoWatcher's daily request limit.
-    res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
+    // Daily figures, so cached for 12 hours to stay well inside RoWatcher's daily request limit.
+    res.setHeader('Cache-Control', 's-maxage=43200, stale-while-revalidate=86400');
     res.status(200).json({ days: rows });
   } catch (e) { res.status(502).json({ error: e.message }); }
 }
