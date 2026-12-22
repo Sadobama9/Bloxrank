@@ -64,4 +64,26 @@ assert.equal((await lookup('player','id=404')).code,404);assert.equal((await loo
 console.log('Directory mock tests passed: name search, pagination token, player profile, public counts, restricted optional data, group membership, group owner and roles, created games, root place ID, caching, 404, 429, invalid input.');
 const {default:details}=await import('./api/details.js');
 globalThis.fetch=async raw=>{const u=new URL(raw);if(u.pathname.includes('username-history'))return Response.json({data:[{name:'OldName'}],nextPageCursor:'next'});if(u.pathname.includes('followers'))return new Response('',{status:403});return Response.json({data:[{id:123,name:'Badge'}]});};
-let extra=await call(details,'/api/details?kind=player&id=42&section=history');assert.equal(extra.body.items[0].name,'OldName');assert.equal(extra.body.nextCursor,'next');extra=await call(details,'/api/details?kind=player&id=42&section=followers');assert.equal(extra.body.items,null);assert.match(extra.body.error,/Restricted/);assert.equal((await call(details,'/api/details?kind=game&id=42&section=constructor')).code,400);assert.equal((await call(details,'/api/details?kind=game&id=42&section=badges')).body.items[0].id,123);console.log('Expanded details mock tests passed.');
+let extra=await call(details,'/api/details?kind=player&id=42&section=history');assert.equal(extra.body.items[0].name,'OldName');assert.equal(extra.body.nextCursor,'next');extra=await call(details,'/api/details?kind=player&id=42&section=followers');assert.equal(extra.body.items,null);assert.equal(extra.body.status,'restricted');assert.equal(extra.body.retryable,false);assert.equal((await call(details,'/api/details?kind=game&id=42&section=constructor')).code,400);assert.equal((await call(details,'/api/details?kind=game&id=42&section=badges')).body.items[0].id,123);console.log('Expanded details mock tests passed.');
+let detailRequests=0;
+globalThis.fetch=async raw=>{detailRequests++;const u=new URL(raw),p=u.pathname;
+ if(p==='/v4/avatar/users/99'){assert.equal(u.searchParams.get('selectionTypes'),'AvatarModel');return Response.json({avatarModel:{assets:[{id:7,name:'Hat'}]}});}
+ if(p==='/v2/avatar/users/99/outfits'){assert.equal(u.searchParams.get('itemsPerPage'),'25');assert.equal(u.searchParams.get('paginationToken'),'outfit-next');return Response.json({data:[{id:8,name:'Outfit'}],paginationToken:'more'});}
+ if(p==='/game-passes/v1/universes/99/game-passes'){assert.equal(u.hostname,'apis.roblox.com');assert.equal(u.searchParams.get('pageToken'),'pass-next');assert.equal(u.searchParams.get('pageSize'),'25');return Response.json({gamePasses:[{id:10,price:50}],nextPageToken:'more-passes'});}
+ if(p==='/v1/groups/99/roles/12/users')return Response.json({data:[{userId:77,username:'Member'}]});
+ if(p==='/v1/groups/99/announcements')return Response.json({announcements:[{title:'News'}]});
+ if(p.includes('relationships'))return new Response('',{status:404});
+ if(p.includes('collectibles'))return new Response('',{status:429});
+ if(p.includes('username-history'))return Response.json({unexpected:true});
+ throw Error('Unexpected '+raw);
+};
+const more=(kind,section,query='')=>call(details,`/api/details?kind=${kind}&id=99&section=${section}${query}`);
+for(const section of ['friends','followers','following']){const d=await more('player',section);assert.equal(d.body.status,'restricted');assert.equal(d.body.retryable,false);assert.match(d.body.official,/roblox.com\/users\/99/);}
+assert.equal((await more('group','wall')).body.status,'retired');assert.equal((await more('group','forums')).body.status,'restricted');assert.equal(detailRequests,0);
+assert.equal((await more('player','avatar')).body.items[0].avatarModel.assets[0].id,7);
+assert.equal((await more('player','outfits','&cursor=outfit-next')).body.nextCursor,'more');
+assert.equal((await more('game','passes','&cursor=pass-next')).body.nextCursor,'more-passes');
+assert.equal((await more('group','members','&role=12')).body.items[0].userId,77);
+assert.equal((await more('group','announcements')).body.items[0].title,'News');
+assert.equal((await more('group','allies')).body.retryable,false);assert.equal((await more('player','collectibles')).body.retryable,true);assert.equal((await more('player','history')).body.items,null);
+assert.equal((await more('group','members','&role=abc')).code,400);console.log('API migration and availability tests passed.');

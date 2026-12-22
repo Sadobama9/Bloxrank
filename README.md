@@ -30,3 +30,11 @@ Node 22 recommended. `npm ci`, `npm run dev`, `npm test`, `npm run build`. Vite 
 
 ### Expanded public details
 Player, community and experience pages have on-demand detail sections with cursor pagination. Game search also accepts a place ID or Roblox game URL. Sections depend on Roblox public endpoint availability; authentication-required records are not bypassed. Existing Rolimon’s catalog and DevStack history remain in use. No new credentials are required. Some legacy endpoints may be retired or restricted.
+
+### API compatibility update — December 2026
+
+- Friends, followers, following and forums require Roblox authentication; the public dashboard links to Roblox instead of repeatedly requesting those lists. Community walls are retired. Public social counts remain independently requested.
+- Avatar details use the public v4 avatar route. Outfits use `itemsPerPage` and `paginationToken`. Game passes use the replacement `apis.roblox.com` game-pass route and its page tokens (availability remains subject to Roblox access policy).
+- Communities include announcements, name history, and a role selector for role-member lists. Legacy all-member and relationship lookups are best effort only.
+- Restricted and missing data are distinct from retryable rate limits and network failures. No account cookies or external proxy are required or used. Successful empty lists are not replaced with fabricated data.
+- Test coverage uses mocked providers, not live Roblox traffic.
