@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RANGES, series, baseline, changes } from './history.js';
 import Past from './past.jsx';
+import { BACK, useDaily, dailyChanges } from './daily.js';
 import Browse, { AnyGame } from './browse.jsx';
 
 const num = n => (n == null ? 'n/a' : Math.round(n).toLocaleString());
@@ -40,13 +41,24 @@ export const List = ({ title, items, show }) => <section className="card"><h3>{t
   {items.length ? <ol>{items.slice(0, 5).map(g => <li key={g.id}><a href={`#game-${g.id}`}>{g.name}</a><b>{show(g)}</b></li>)}</ol> : <p>None in this period.</p>}</section>;
 
 export default function Pages({ page, data, snaps, status, favs, star, cmp, toggle }) {
-  const [range, setRange] = useState('1h');
+  const [range, setRange] = useState('7d');
+  const picks = (data?.games || []).filter(g => page === 'compare' ? cmp.includes(g.id) : page === 'overview' || page === 'trending');
+  const long = !!BACK[range];
+  const daily = useDaily(long ? picks.map(g => g.id) : []);
   if (page === 'games') return <Browse />;
   if (!data) return page.startsWith('game-') ? <AnyGame key={page} id={page.slice(5)} favs={favs} star={star} /> : <p>No data yet. This page fills in after the first successful update.</p>;
   const games = data.games, now = Date.parse(data.updatedAt), span = RANGES[range];
-  const moved = changes(games, baseline(snaps, span, now));
+  const server = long && ['overview', 'trending', 'compare'].includes(page);
+  const past = server ? dailyChanges(picks, daily.rows, BACK[range], daily.today) : null;
+  const moved = server ? past?.list : changes(games, baseline(snaps, span, now));
   const top = (key, dir = 1) => (moved || []).filter(g => g[key] != null && g[key] * dir > 0).sort((a, b) => (b[key] - a[key]) * dir);
-  const collecting = !moved && <p className="warn">Collecting data for {range}. {snaps.length ? `History starts ${when(snaps[0].t)}.` : 'No history saved yet.'} It is saved only in this browser, while the site is open.</p>;
+  const collecting = server ? <div className="info">
+      {past && <p>Daily average players on {past.last} compared with {past.from}, for {past.compared} of {picks.length} games.</p>}
+      {daily.loaded < picks.length && !daily.error && <p>Loading past data: {daily.loaded} of {picks.length} games.</p>}
+      {daily.error && <p>Some past data didn’t load: {daily.error} <button onClick={daily.retry}>Retry</button></p>}
+      {!past && daily.loaded === picks.length && !!picks.length && <p>No past data has been recorded for these games.</p>}
+      <small>Past data by <a href="https://rowatcher.com" target="_blank" rel="noreferrer">RoWatcher</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</small>
+    </div> : !moved && <p className="info">Still collecting for {range}. {snaps.length ? `History in this browser starts ${when(snaps[0].t)}.` : ''} Choose 24h, 7d or 30d for past data now.</p>;
   const total = games.reduce((s, g) => s + g.playing, 0);
 
   if (page === 'overview') {
@@ -57,7 +69,7 @@ export default function Pages({ page, data, snaps, status, favs, star, cmp, togg
       ['Highest rated', rated ? `${rated.name} (${Math.round(rated.rating)}%)` : 'n/a'],
       ['Fastest growing', fast ? `${fast.name} ${percent(fast.pct)}` : 'n/a'],
       ['Biggest decline', fall ? `${fall.name} ${signed(fall.diff)}` : 'n/a'],
-      ['New to the top 100', moved ? moved.filter(g => g.isNew).length : 'n/a'],
+      [server ? 'No data that far back' : 'New to the top 100', moved ? moved.filter(g => g.isNew).length : 'n/a'],
       ['Top 10 share of tracked players', `${((100 * games.slice(0, 10).reduce((s, g) => s + g.playing, 0)) / total).toFixed(1)}%`],
       ['Last update', when(now)], ['Data status', status],
     ];
@@ -68,16 +80,17 @@ export default function Pages({ page, data, snaps, status, favs, star, cmp, togg
   if (page === 'trending') {
     const updated = games.filter(g => g.updated).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
     return <><h1>Trending</h1><Picker value={range} set={setRange} />{collecting}
-      <details><summary>How this works</summary><p>Current figures are compared with the saved snapshot closest to {range} ago. Percentage growth needs at least 1,000 starting players. Player changes cover games in both snapshots.</p></details>
-      <div className="cards">
+      <details><summary>How this works</summary><p>24h, 7d and 30d compare daily average players from RoWatcher, with ranks among today’s top 100. 15m, 1h and 6h compare snapshots saved in this browser. Percentage growth needs at least 1,000 starting players.</p></details>
+      {moved && <div className="cards wide">
         <List title="Fastest growing" items={top('pct')} show={g => percent(g.pct)} />
         <List title="Biggest gains" items={top('diff')} show={g => signed(g.diff)} />
         <List title="Biggest losses" items={top('diff', -1)} show={g => signed(g.diff)} />
         <List title="Rank climbers" items={top('climb')} show={g => `▲${g.climb}`} />
         <List title="Rank drops" items={top('climb', -1)} show={g => `▼${-g.climb}`} />
-        <List title="New entries" items={(moved || []).filter(g => g.isNew)} show={g => `#${g.rank}`} />
+        <List title={server ? 'No data that far back' : 'New entries'} items={(moved || []).filter(g => g.isNew)} show={g => `#${g.rank}`} />
         <List title="Recently updated" items={updated} show={g => date(g.updated)} />
-      </div></>;
+      </div>}
+      {!moved && <div className="cards wide"><List title="Recently updated" items={updated} show={g => date(g.updated)} /></div>}</>;
   }
   if (page.startsWith('game-')) {
     const g = games.find(x => String(x.id) === page.slice(5));
@@ -106,12 +119,12 @@ export default function Pages({ page, data, snaps, status, favs, star, cmp, togg
       {g.description && <p className="desc">{g.description}</p>}</>;
   }
   const picked = cmp.map(id => games.find(g => g.id === id)).filter(Boolean);
-  const lines = picked.map(g => ({ name: g.name, pts: series(snaps, g.id, span, now) }));
+  const lines = picked.map(g => ({ name: g.name, pts: server ? (daily.rows[g.id] || []).filter(r => r.date < daily.today && r.date >= (past?.from || '')).map(r => ({ t: Date.parse(`${r.date}T12:00:00`), avg: r.avg })) : series(snaps, g.id, span, now) }));
   const rows = [['Players', g => g.playing, num], ['Rank', g => g.rank, v => `#${v}`, -1], ['Visits', g => g.visits, num],
     ['Liked', g => g.rating, v => (v == null ? 'n/a' : `${Math.round(v)}%`)],
     ['Recorded peak', g => { const p = series(snaps, g.id, RANGES['30d'], now); return p.length ? Math.max(...p.map(x => x.players)) : null; }, num],
     [`Growth (${range})`, g => moved?.find(m => m.id === g.id)?.pct, percent],
-    [`Rank change (${range})`, g => moved?.find(m => m.id === g.id)?.climb, v => (v == null ? 'n/a' : signed(v))]];
+    [`Rank change (${range})`, g => moved?.find(m => m.id === g.id)?.climb, v => (v == null ? 'n/a' : signed(v))]].filter(r => !server || !r[0].startsWith('Rank change'));
   return <><h1>Compare</h1>
     <select aria-label="Add a game" value="" disabled={cmp.length >= 4} onChange={e => toggle(Number(e.target.value))}>
       <option value="">{cmp.length >= 4 ? 'Four games selected' : 'Add a game'}</option>
@@ -124,6 +137,6 @@ export default function Pages({ page, data, snaps, status, favs, star, cmp, togg
         })}</tbody></table></div>
       <button onClick={() => share(location.href)}>Share comparison</button>
       <Picker value={range} set={setRange} />{collecting}
-      <Chart title="Player trends" field="players" span={span} lines={lines} /></>}
+      <Chart title={server ? 'Daily average players' : 'Player trends'} field={server ? 'avg' : 'players'} span={span} lines={lines} maxGap={server ? 1.5 * 864e5 : undefined} /></>}
   </>;
 }

@@ -146,7 +146,7 @@ export default function App() {
       </>}
 
       <footer>
-        {data && <p>Coverage: the {games.length} busiest of {data.candidates} games found across {data.charts} Roblox charts (all countries, computer). Games missing from every chart are not counted, so this is not a guaranteed worldwide top 100. Rank arrows compare with your previous snapshot.</p>}
+        {data && page === 'leaderboard' && <p>Coverage: the {games.length} busiest of {data.candidates} games found across {data.charts} Roblox charts (all countries, computer). Games missing from every chart are not counted, so this is not a guaranteed worldwide top 100. Rank arrows compare with your previous snapshot.</p>}
         <p>BloxRank is an unofficial fan project, not affiliated with or endorsed by Roblox Corporation.</p>
       </footer>
     </main>
