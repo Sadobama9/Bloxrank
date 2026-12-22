@@ -30,3 +30,10 @@ Hobby plan: free, personal non-commercial use only (no ads or sales). It include
 - Only games that appear on a chart are candidates.
 - Data is cached about 60 seconds. The refresh button cannot bypass that cache.
 - Roblox may rate limit shared hosting IPs. The last good data is then shown with a warning.
+
+## Version 2.0
+Pages: Overview, Leaderboard, Trending, game pages (`#game-<universeId>`), Compare (`#compare=id,id`).
+
+History is stored in your own browser (IndexedDB), not shared between visitors. It is collected only while the site is open and visible. Snapshots are kept in full for 24 hours, then one per hour up to 30 days. A period shows "Collecting data" until a snapshot exists near its start. No new setup or Roblox requests are needed.
+
+Not built yet: alerts, Discover, genre analytics, themes, CSV export, installable app.
