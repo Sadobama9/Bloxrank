@@ -10,4 +10,6 @@ const api = { name: 'api', configureServer(s) {
     handler(req, res);
   });
 } };
-export default defineConfig({ plugins: [react(), api] });
+// Empty service worker: Android browsers need one to show notifications.
+const sw = { name: 'sw', generateBundle() { this.emitFile({ type: 'asset', fileName: 'sw.js', source: '// BloxRank notifications' }); } };
+export default defineConfig({ plugins: [react(), api, sw] });

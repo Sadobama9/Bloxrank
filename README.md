@@ -37,3 +37,8 @@ Pages: Overview, Leaderboard, Trending, game pages (`#game-<universeId>`), Compa
 History is stored in your own browser (IndexedDB), not shared between visitors. It is collected only while the site is open and visible. Snapshots are kept in full for 24 hours, then one per hour up to 30 days. A period shows "Collecting data" until a snapshot exists near its start. No new setup or Roblox requests are needed.
 
 Not built yet: alerts, Discover, genre analytics, themes, CSV export, installable app.
+
+## Phase 2
+Discover (`#discover`), Stats (`#stats`), Watchlist with alerts (`#watchlist`). Watchlist, alerts and the last 50 notifications are stored in your browser. Alerts are checked only while the site is open; there are no notifications after it is closed. The build creates `sw.js`, used only to show notifications.
+
+Still to come: themes, CSV export, installable app.
