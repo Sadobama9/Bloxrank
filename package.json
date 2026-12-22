@@ -1,0 +1,4 @@
+{"name":"bloxrank","private":true,"version":"1.0.0","type":"module",
+"scripts":{"dev":"vite","build":"vite build","test":"node test.mjs"},
+"dependencies":{"react":"18.3.1","react-dom":"18.3.1"},
+"devDependencies":{"vite":"6.4.1","@vitejs/plugin-react":"4.7.0"}}
