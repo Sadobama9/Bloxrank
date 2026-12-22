@@ -48,7 +48,7 @@ globalThis.fetch=async raw=>{requests++;const u=new URL(raw),p=u.pathname;
  if(p==='/v2/users/42/groups/roles')return Response.json({data:[{group:{id:77,name:'Test Group',memberCount:123},role:{name:'Member'}}]});
  if(u.hostname==='groups.roblox.com'&&p==='/v1/groups/77')return Response.json({id:77,name:'Test Group',description:'Public group',memberCount:123,publicEntryAllowed:false,owner:{userId:42,username:'TestPlayer'}});
  if(p==='/v1/groups/77/roles')return Response.json({roles:[{id:88,name:'Member',memberCount:122}]});
- if(p==='/v2/users/42/games'||p==='/v2/groups/77/games')return Response.json({data:[{id:987,name:'Test game',rootPlace:{id:654},placeVisits:12}],nextPageCursor:'games-next'});
+ if(p==='/v2/users/42/games'||p==='/v2/groups/77/gamesV2')return Response.json({data:[{id:987,name:'Test game',rootPlace:{id:654},placeVisits:12}],nextPageCursor:'games-next'});
  if(p==='/v1/games')return Response.json({data:[{id:987,rootPlaceId:654,playing:5,visits:123,favoritedCount:4}]});
  if(u.hostname==='thumbnails.roblox.com'){const ids=u.searchParams.get('userIds')||u.searchParams.get('groupIds')||u.searchParams.get('universeIds');return Response.json({data:ids.split(',').map(i=>({targetId:Number(i),state:'Completed',imageUrl:'https://tr.rbxcdn.com/example.png'}))});}
  throw new Error('Unexpected mocked request '+raw);
@@ -62,3 +62,6 @@ d=await lookup('group','id=77');assert.equal(d.body.owner.id,42);assert.equal(d.
 for(const [kind,i] of [['player',42],['group',77]]){d=await lookup(kind,`mode=games&id=${i}`);assert.equal(d.code,200);assert.equal(d.body.items[0].placeId,654);assert.equal(d.body.items[0].playing,5);assert.equal(d.body.nextCursor,'games-next');}
 assert.equal((await lookup('player','id=404')).code,404);assert.equal((await lookup('player','id=429')).code,429);assert.equal((await lookup('player','id=abc')).code,400);assert.equal((await lookup('group','mode=search&q=x')).code,400);assert.equal((await lookup('other','id=42')).code,400);
 console.log('Directory mock tests passed: name search, pagination token, player profile, public counts, restricted optional data, group membership, group owner and roles, created games, root place ID, caching, 404, 429, invalid input.');
+const {default:details}=await import('./api/details.js');
+globalThis.fetch=async raw=>{const u=new URL(raw);if(u.pathname.includes('username-history'))return Response.json({data:[{name:'OldName'}],nextPageCursor:'next'});if(u.pathname.includes('followers'))return new Response('',{status:403});return Response.json({data:[{id:123,name:'Badge'}]});};
+let extra=await call(details,'/api/details?kind=player&id=42&section=history');assert.equal(extra.body.items[0].name,'OldName');assert.equal(extra.body.nextCursor,'next');extra=await call(details,'/api/details?kind=player&id=42&section=followers');assert.equal(extra.body.items,null);assert.match(extra.body.error,/Restricted/);assert.equal((await call(details,'/api/details?kind=game&id=42&section=constructor')).code,400);assert.equal((await call(details,'/api/details?kind=game&id=42&section=badges')).body.items[0].id,123);console.log('Expanded details mock tests passed.');
