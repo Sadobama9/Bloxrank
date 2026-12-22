@@ -69,7 +69,7 @@ export default function More({ page, param, data, snaps, favs, star, alerts, set
   return <><h1>Watchlist</h1>
     {!favs.length && <p>Tap the star on any game to watch it.</p>}
     <div className="cards">{favs.map(id => { const g = games.find(x => x.id === id); return <div className="card" key={id}>
-      {g ? <a href={`#game-${id}`}>{g.name}</a> : <span>{names[id] || `Game ${id}`}</span>}
+      {g ? <a href={`#game-${id}`}>{g.name}</a> : <a href={`#game-${id}`}>{names[id] || `Game ${id}`}</a>}
       <b>{g ? `${num(g.playing)} playing, #${g.rank}` : 'Outside the current top 100'}</b><button onClick={() => star(id)}>Remove</button></div>; })}</div>
 
     <h2>Alerts</h2>

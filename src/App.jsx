@@ -100,7 +100,7 @@ export default function App() {
     <nav><b>BloxRank</b>
       <span>{data ? `Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : 'Connecting'}</span>
       <button onClick={refresh} disabled={busy}>{busy ? 'Refreshing' : 'Refresh'}</button>
-      <div className="tabs">{['overview', 'leaderboard', 'trending', 'discover', 'compare', 'stats', 'watchlist'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
+      <div className="tabs">{['overview', 'leaderboard', 'games', 'trending', 'discover', 'compare', 'stats', 'watchlist'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
     <main>
       {page === 'leaderboard' && <header>
         <h1>Roblox games people are playing now</h1>

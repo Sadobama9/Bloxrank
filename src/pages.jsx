@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RANGES, series, baseline, changes } from './history.js';
 import Past from './past.jsx';
+import Browse, { AnyGame } from './browse.jsx';
 
 const num = n => (n == null ? 'n/a' : Math.round(n).toLocaleString());
 const signed = n => (n > 0 ? '+' : '') + num(n);
@@ -8,7 +9,7 @@ const percent = n => (n == null ? 'n/a' : `${n > 0 ? '+' : ''}${n.toFixed(1)}%`)
 const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const date = d => (d ? new Date(d).toLocaleDateString() : 'Unavailable');
 const COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#facc15'];
-const share = url => (navigator.share ? navigator.share({ url }) : navigator.clipboard.writeText(url).then(() => alert('Link copied'))).catch(() => {});
+export const share = url => (navigator.share ? navigator.share({ url }) : navigator.clipboard.writeText(url).then(() => alert('Link copied'))).catch(() => {});
 
 function Picker({ value, set }) {
   return <div className="picker">{Object.keys(RANGES).map(k => <button key={k} aria-pressed={k === value} onClick={() => set(k)}>{k}</button>)}</div>;
@@ -40,7 +41,8 @@ export const List = ({ title, items, show }) => <section className="card"><h3>{t
 
 export default function Pages({ page, data, snaps, status, favs, star, cmp, toggle }) {
   const [range, setRange] = useState('1h');
-  if (!data) return <p>No data yet. This page fills in after the first successful update.</p>;
+  if (page === 'games') return <Browse />;
+  if (!data) return page.startsWith('game-') ? <AnyGame key={page} id={page.slice(5)} favs={favs} star={star} /> : <p>No data yet. This page fills in after the first successful update.</p>;
   const games = data.games, now = Date.parse(data.updatedAt), span = RANGES[range];
   const moved = changes(games, baseline(snaps, span, now));
   const top = (key, dir = 1) => (moved || []).filter(g => g[key] != null && g[key] * dir > 0).sort((a, b) => (b[key] - a[key]) * dir);
@@ -79,7 +81,7 @@ export default function Pages({ page, data, snaps, status, favs, star, cmp, togg
   }
   if (page.startsWith('game-')) {
     const g = games.find(x => String(x.id) === page.slice(5));
-    if (!g) return <p>This game isn’t in the current top 100.</p>;
+    if (!g) return <AnyGame key={page} id={page.slice(5)} favs={favs} star={star} />;
     const pts = series(snaps, g.id, span, now), ps = pts.map(p => p.players);
     const all = series(snaps, g.id, RANGES['30d'], now);
     const growth = pts.length > 1 ? (100 * (ps.at(-1) - ps[0])) / ps[0] : null;
