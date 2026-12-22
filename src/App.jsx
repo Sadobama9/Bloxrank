@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Pages from './pages.jsx';
 import { record } from './history.js';
+import More from './more.jsx';
+import { check } from './alerts.js';
 import { view, merge } from './logic.js';
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -42,6 +44,27 @@ export default function App() {
   }, [cmp, page]);
   const toggle = id => setCmp(x => x.includes(id) ? x.filter(i => i !== id) : x.length < 4 ? [...x, id] : x);
 
+  const [alerts, setAlerts] = useState(() => load('br-alerts', []));
+  const [log, setLog] = useState(() => load('br-log', []));
+  const [notify, setNotify] = useState(() => load('br-notify', false));
+  const [fresh, setFresh] = useState(null);
+  const [notice, setNotice] = useState('');
+  const monitor = useRef(false);
+  monitor.current = notify && alerts.length > 0;
+  useEffect(() => save('br-alerts', alerts), [alerts]);
+  useEffect(() => save('br-log', log), [log]);
+  useEffect(() => save('br-notify', notify), [notify]);
+  useEffect(() => { // only newly fetched, non-stale data can fire alerts
+    if (!fresh || fresh.stale || Date.now() - Date.parse(fresh.updatedAt) > 180000) return;
+    const { next, fired } = check(alerts, fresh.games);
+    setAlerts(next);
+    if (!fired.length) return;
+    setLog(x => [...fired.map(text => ({ t: Date.now(), text })), ...x].slice(0, 50));
+    setNotice(fired.join('. '));
+    if (notify && window.Notification?.permission === 'granted')
+      navigator.serviceWorker.ready.then(r => fired.forEach(body => r.showNotification('BloxRank', { body }))).catch(() => {});
+  }, [fresh]);
+
   const refresh = useCallback(async () => {
     if (running.current) return;
     running.current = true;
@@ -52,13 +75,14 @@ export default function App() {
       if (!r.ok) throw new Error(data.error);
       setSnap(old => { const next = merge(old, data); save('br-snap', next); return next; });
       setError('');
+      setFresh(data);
       record(data).then(setSnaps).catch(() => {});
     } catch (e) { setError(e.message || 'Request failed'); }
     setBusy(false);
     running.current = false;
   }, []);
   useEffect(() => {
-    const tick = () => { if (!document.hidden) refresh(); };
+    const tick = () => { if (!document.hidden || monitor.current) refresh(); };
     refresh(); const t = setInterval(tick, 60000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick); };
@@ -76,7 +100,7 @@ export default function App() {
     <nav><b>BloxRank</b>
       <span>{data ? `Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : 'Connecting'}</span>
       <button onClick={refresh} disabled={busy}>{busy ? 'Refreshing' : 'Refresh'}</button>
-      <div className="tabs">{['overview', 'leaderboard', 'trending', 'compare'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
+      <div className="tabs">{['overview', 'leaderboard', 'trending', 'discover', 'compare', 'stats', 'watchlist'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
     <main>
       {page === 'leaderboard' && <header>
         <h1>Roblox games people are playing now</h1>
@@ -86,7 +110,9 @@ export default function App() {
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}
         <button onClick={refresh}>Retry</button></div>}
 
-      {page !== 'leaderboard' ? <Pages page={page} data={data} snaps={snaps} favs={favs} star={star} cmp={cmp} toggle={toggle}
+      {notice && <div className="warn" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
+      {['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} snaps={snaps} favs={favs} star={star}
+        alerts={alerts} setAlerts={setAlerts} log={log} clearLog={() => setLog([])} notify={notify} setNotify={setNotify} /> : page !== 'leaderboard' ? <Pages page={page} data={data} snaps={snaps} favs={favs} star={star} cmp={cmp} toggle={toggle}
         status={!data ? 'Unavailable' : stale ? 'Stale' : 'Live'} /> : <>
       <section className="podium" aria-label="Top three">
         {games.slice(0, 3).map(g => <a key={g.id} href={link(g)} target="_blank" rel="noreferrer">

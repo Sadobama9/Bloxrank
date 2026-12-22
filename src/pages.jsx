@@ -34,7 +34,7 @@ function Chart({ title, lines, field, span, invert }) {
   </section>;
 }
 
-const List = ({ title, items, show }) => <section className="card"><h3>{title}</h3>
+export const List = ({ title, items, show }) => <section className="card"><h3>{title}</h3>
   {items.length ? <ol>{items.slice(0, 5).map(g => <li key={g.id}><a href={`#game-${g.id}`}>{g.name}</a><b>{show(g)}</b></li>)}</ol> : <p>None in this period.</p>}</section>;
 
 export default function Pages({ page, data, snaps, status, favs, star, cmp, toggle }) {
@@ -92,6 +92,7 @@ export default function Pages({ page, data, snaps, status, favs, star, cmp, togg
         <button aria-pressed={favs.includes(g.id)} onClick={() => star(g.id)}>★ Favorite</button>
         <button aria-pressed={cmp.includes(g.id)} onClick={() => toggle(g.id)}>Compare</button>
         <button onClick={() => share(location.href)}>Share</button>
+        <button onClick={() => { location.hash = `watchlist=${g.id}`; }}>Set alert</button>
       </div>
       <div className="cards">{facts.map(([k, v]) => <div className="card" key={k}><small>{k}</small><b>{v}</b></div>)}</div>
       <Picker value={range} set={setRange} />
