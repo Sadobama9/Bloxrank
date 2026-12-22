@@ -1,0 +1,96 @@
+name: BloxRank ZIP updater
+on:
+  push:
+    branches: [main]
+    paths: ['BloxRank-*.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: bloxrank-zip-main
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate and replace project files
+        id: unpack
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, shutil, stat, tempfile, zipfile
+          from pathlib import Path, PurePosixPath
+          archives = sorted(Path('.').glob('BloxRank-*.zip'))
+          if not archives:
+              print('No update ZIP found.')
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as f: f.write('changed=false\n')
+              raise SystemExit(0)
+          if len(archives) != 1:
+              raise SystemExit('Upload only one BloxRank-*.zip at a time.')
+          archive = archives[0]
+          managed = {'src','api','lib','public','assets','index.html','package.json',
+                     'package-lock.json','vite.config.js','vercel.json','README.md',
+                     'test.mjs','.gitignore','tsconfig.json','vite.config.ts'}
+          with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(archive) as z:
+              stage = Path(tmp)
+              infos = z.infolist()
+              if len(infos) > 10000 or sum(i.file_size for i in infos) > 100_000_000:
+                  raise SystemExit('Archive exceeds safe size limits.')
+              entries = []
+              for i in infos:
+                  p = PurePosixPath(i.filename)
+                  if (not p.parts or p.is_absolute() or '..' in p.parts or '\\' in i.filename
+                      or stat.S_ISLNK(i.external_attr >> 16)):
+                      raise SystemExit('Unsafe archive path: ' + i.filename)
+                  if not i.is_dir(): entries.append((i, p.parts))
+              # Accept a ZIP with project files at its root or inside one folder.
+              wrapped = not any(parts == ('package.json',) for _, parts in entries)
+              if wrapped and len({parts[0] for _, parts in entries}) != 1:
+                  raise SystemExit('Expected a single project folder.')
+              seen = set()
+              for i, parts in entries:
+                  parts = parts[1:] if wrapped else parts
+                  if (not parts or parts[0] not in managed or
+                      any(x in {'.git','.github','node_modules','dist'} or x.startswith('.env') for x in parts)):
+                      raise SystemExit('Unexpected project path: ' + i.filename)
+                  if parts in seen: raise SystemExit('Duplicate archive path: ' + i.filename)
+                  seen.add(parts)
+                  dest = stage.joinpath(*parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(i) as source, dest.open('wb') as target: shutil.copyfileobj(source, target)
+              for name in ['package.json','package-lock.json','index.html','src/App.jsx','api/games.js','test.mjs']:
+                  if not (stage / name).is_file(): raise SystemExit('Missing required file: ' + name)
+              for name in sorted(managed):
+                  dest, source = Path(name), stage / name
+                  # Preserve existing gitignore if an archive does not include one.
+                  if name == '.gitignore' and not source.exists(): continue
+                  if dest.is_symlink() or dest.is_file(): dest.unlink()
+                  elif dest.is_dir(): shutil.rmtree(dest)
+                  if source.is_dir(): shutil.copytree(source, dest)
+                  elif source.is_file(): shutil.copy2(source, dest)
+          archive.unlink()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f: f.write('changed=true\n')
+          PY
+          git add -A
+      - name: Build and test
+        if: steps.unpack.outputs.changed == 'true'
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Commit validated update
+        if: steps.unpack.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git diff --cached --quiet && exit 0
+          git commit --author="$(git show -s --format='%an <%ae>' HEAD)" -m 'Apply BloxRank ZIP update'
+          git push origin HEAD:main
