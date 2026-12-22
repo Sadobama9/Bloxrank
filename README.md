@@ -38,3 +38,11 @@ Player, community and experience pages have on-demand detail sections with curso
 - Communities include announcements, name history, and a role selector for role-member lists. Legacy all-member and relationship lookups are best effort only.
 - Restricted and missing data are distinct from retryable rate limits and network failures. No account cookies or external proxy are required or used. Successful empty lists are not replaced with fabricated data.
 - Test coverage uses mocked providers, not live Roblox traffic.
+
+## V2.0 — Analytics
+
+The new Analytics tab offers a scored ranking of the existing live leaderboard pool, dedicated DevStack rising/new/breakout charts, and a hidden-gems filter. Game pages show historical sample coverage, observed change, relative variation, hourly/daily growth, and on-demand daily engagement summaries. Daily engagement uses the documented DevStack compare endpoint; unknown/missing responses remain unavailable. All new data is public, keyless, and cached. No database or authentication was added.
+
+BloxRank Score v1 is a heuristic, not an official ranking or prediction. Popularity (40%) uses a fixed logarithmic scale, 24-hour momentum (25%) maps -100% to 0 and +100% to 100, approval (20%) is the Roblox like ratio, and lifetime favorite intensity (15%) reaches 100 at a 1% favorite/visit ratio. All four inputs are required. Scores use Roblox live counts and DevStack growth, retrieved at different times. The ranking covers only the overlap of the current leaderboard and available historical momentum. Historical consistency is shown separately rather than included in the score without comparable coverage. Session minutes are provider data, not verified Roblox internal retention. No future or missing observations are interpolated.
+
+New routes: `/api/analytics?mode=list&list=rising&range=24h`, `mode=list&list=new`, `mode=list&list=breakout`, `mode=game&id=<universeId>`, `mode=engagement&id=<universeId>`. See https://devstack.works/api-docs. Mock tests cover the new routes and scoring; live provider shapes should be verified after deployment.

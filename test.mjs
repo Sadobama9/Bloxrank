@@ -87,3 +87,31 @@ assert.equal((await more('group','members','&role=12')).body.items[0].userId,77)
 assert.equal((await more('group','announcements')).body.items[0].title,'News');
 assert.equal((await more('group','allies')).body.retryable,false);assert.equal((await more('player','collectibles')).body.retryable,true);assert.equal((await more('player','history')).body.items,null);
 assert.equal((await more('group','members','&role=abc')).code,400);console.log('API migration and availability tests passed.');
+
+// V2 analytics: calculation boundaries, coverage, missing values, and API routes.
+const {gameScore,rankGames,summarizeHistory,normalizeEngagement}=await import('./lib/analytics.js');
+const {default:analytics}=await import('./api/analytics.js');
+const aGame={id:555,playing:999999,visits:100000,favorites:1000,rating:100};
+assert.equal(gameScore(aGame,100).score,100);
+assert.equal(gameScore({...aGame,favorites:null},100).score,null);
+assert.equal(gameScore(aGame,null).score,null);
+assert.equal(gameScore({...aGame,visits:0},100).score,null);
+assert.equal(gameScore({playing:0,visits:100,favorites:0,rating:0},-100).score,0);
+assert.equal(rankGames([aGame,{...aGame,id:556}], [{id:555,pct:20}]).length,1);
+const t0=Date.now(),sHist=summarizeHistory([{t:t0-900000,players:100,peak:110},{t:t0-1800000,players:50},{t:t0+5000,players:999},{t:t0-90000000,players:999}], '24h',t0);
+assert.equal(sHist.peak,110);assert.equal(sHist.mean,75);assert.equal(sHist.change,50);assert.equal(sHist.pct,100);assert.equal(sHist.pts.length,2);assert.ok(sHist.coverage<3);assert.equal(summarizeHistory([],'7d'),null);
+assert.equal(normalizeEngagement({games:[{universeId:555,fullDays:7,visitsPerDay:0,sessionMin:10}]},555).visitsPerDay,0);
+assert.equal(normalizeEngagement({games:[{universeId:556,fullDays:7,sessionMin:10}]},555),null);
+assert.equal(normalizeEngagement({games:[{universeId:555,fullDays:0,sessionMin:10}]},555),null);
+globalThis.setTimeout=(fn,ms,...args)=>realTimeout(fn,Math.min(ms,5),...args);
+let analyticsRequests=0;
+globalThis.fetch=async raw=>{analyticsRequests++;const u=new URL(raw);assert.equal(u.hostname,'devstack.works');if(u.pathname.endsWith('/rising')){assert.equal(u.searchParams.get('window'),'24h');return Response.json({games:[{universeId:555,name:'Rise',playing:100,likeRatio:90,change24h:20},{universeId:555,name:'Duplicate'},{universeId:-1,name:'Invalid'}]});}if(u.pathname.endsWith('/new')||u.pathname.endsWith('/breakout'))return Response.json({games:[{universeId:555,name:'New'}]});if(u.pathname.endsWith('/game/555')){assert.equal(u.searchParams.get('type'),'universe');return Response.json({game:{universeId:555,name:'Rise',change24h:20}});}if(u.pathname.endsWith('/compare'))return Response.json({games:[{universeId:555,fullDays:7,visitsPerDay:500,sessionMin:8}]});throw Error('Unexpected analytics URL');};
+const analyticsCall=q=>call(analytics,`/api/analytics?${q}`);
+assert.equal((await analyticsCall('mode=list&list=unknown')).code,400);assert.equal((await analyticsCall('mode=game&id=abc')).code,400);assert.equal(analyticsRequests,0);
+assert.equal((await analyticsCall('mode=list&list=rising&range=24h')).body.rows.length,1);
+const cachedRequests=analyticsRequests;await analyticsCall('mode=list&list=rising&range=24h');assert.equal(analyticsRequests,cachedRequests);
+for(const list of ['new','breakout'])assert.equal((await analyticsCall(`mode=list&list=${list}`)).code,200);
+assert.equal((await analyticsCall('mode=game&id=555')).body.game.change24h,20);
+assert.equal((await analyticsCall('mode=engagement&id=555')).body.engagement.sessionMin,8);
+globalThis.setTimeout=realTimeout;
+console.log('V2 analytics tests passed: scoring, missing data, history coverage, engagement validation, list deduplication, API validation and caching.');
