@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Pages from './pages.jsx';
+import { record } from './history.js';
 import { view, merge } from './logic.js';
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -20,7 +22,29 @@ export default function App() {
   const [favs, setFavs] = useState(() => load('br-favs', []));
   const [f, setF] = useState({ q: '', genre: '', sort: 'playing', only: false });
 
+  const [snaps, setSnaps] = useState([]);
+  const [cmp, setCmp] = useState(() => load('br-cmp', []));
+  const [hash, setHash] = useState(location.hash.slice(1));
+  const page = hash.split('=')[0] || 'leaderboard';
+  const running = useRef(false);
+  useEffect(() => {
+    const read = () => {
+      const h = location.hash.slice(1); setHash(h); scrollTo(0, 0);
+      if (h.startsWith('compare=')) setCmp(h.slice(8).split(',').map(Number).filter(Boolean).slice(0, 4));
+    };
+    read(); addEventListener('hashchange', read);
+    record(null).then(setSnaps).catch(() => {});
+    return () => removeEventListener('hashchange', read);
+  }, []);
+  useEffect(() => {
+    save('br-cmp', cmp);
+    if (page === 'compare') history.replaceState(null, '', cmp.length ? `#compare=${cmp}` : '#compare');
+  }, [cmp, page]);
+  const toggle = id => setCmp(x => x.includes(id) ? x.filter(i => i !== id) : x.length < 4 ? [...x, id] : x);
+
   const refresh = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     try {
       const r = await fetch('/api/games', { signal: AbortSignal.timeout(30000) });
@@ -28,10 +52,17 @@ export default function App() {
       if (!r.ok) throw new Error(data.error);
       setSnap(old => { const next = merge(old, data); save('br-snap', next); return next; });
       setError('');
+      record(data).then(setSnaps).catch(() => {});
     } catch (e) { setError(e.message || 'Request failed'); }
     setBusy(false);
+    running.current = false;
   }, []);
-  useEffect(() => { refresh(); const t = setInterval(refresh, 60000); return () => clearInterval(t); }, [refresh]);
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) refresh(); };
+    refresh(); const t = setInterval(tick, 60000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick); };
+  }, [refresh]);
 
   const data = snap?.data, games = data?.games || [];
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -44,16 +75,19 @@ export default function App() {
   return (<>
     <nav><b>BloxRank</b>
       <span>{data ? `Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : 'Connecting'}</span>
-      <button onClick={refresh} disabled={busy}>{busy ? 'Refreshing' : 'Refresh'}</button></nav>
+      <button onClick={refresh} disabled={busy}>{busy ? 'Refreshing' : 'Refresh'}</button>
+      <div className="tabs">{['overview', 'leaderboard', 'trending', 'compare'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
     <main>
-      <header>
+      {page === 'leaderboard' && <header>
         <h1>Roblox games people are playing now</h1>
         {data && <p><strong>{games.reduce((s, g) => s + g.playing, 0).toLocaleString()}</strong> players across {games.length} ranked games</p>}
-      </header>
+      </header>}
       {(error || stale) && <div className="warn" role="alert">
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}
         <button onClick={refresh}>Retry</button></div>}
 
+      {page !== 'leaderboard' ? <Pages page={page} data={data} snaps={snaps} favs={favs} star={star} cmp={cmp} toggle={toggle}
+        status={!data ? 'Unavailable' : stale ? 'Stale' : 'Live'} /> : <>
       <section className="podium" aria-label="Top three">
         {games.slice(0, 3).map(g => <a key={g.id} href={link(g)} target="_blank" rel="noreferrer">
           <i>{g.rank}</i>{g.icon && <img src={g.icon} alt="" />}<b>{g.name}</b><em>{g.playing.toLocaleString()} playing</em></a>)}
@@ -74,13 +108,16 @@ export default function App() {
       <ol>{rows.map(g => <li key={g.id} className="row" style={{ '--share': `${(100 * g.playing) / max}%` }}>
         <span className="rank">{g.rank}<Move prev={snap.prev} g={g} /></span>
         {g.icon ? <img src={g.icon} alt="" loading="lazy" /> : <span className="img" />}
-        <div className="name"><b>{g.name}</b><small>by {g.creator}{g.genre && `, ${g.genre}`}</small></div>
+        <div className="name"><b><a href={`#game-${g.id}`}>{g.name}</a></b><small>by {g.creator}{g.genre && `, ${g.genre}`}</small>
+          <button className="mini" aria-pressed={cmp.includes(g.id)} onClick={() => toggle(g.id)}>{cmp.includes(g.id) ? 'Comparing' : '+ Compare'}</button></div>
         <span className="ccu">{g.playing.toLocaleString()}<small>playing</small></span>
         <span className="stat">{short(g.visits)}<small>visits</small></span>
         <span className="stat">{g.rating == null ? 'n/a' : `${Math.round(g.rating)}%`}<small>liked</small></span>
         <button aria-label={`Watch ${g.name}`} aria-pressed={favs.includes(g.id)} onClick={() => star(g.id)}>★</button>
         <a className="play" href={link(g)} target="_blank" rel="noreferrer" aria-label={`Play ${g.name} on Roblox`}>Play</a>
       </li>)}</ol>
+
+      </>}
 
       <footer>
         {data && <p>Coverage: the {games.length} busiest of {data.candidates} games found across {data.charts} Roblox charts (all countries, computer). Games missing from every chart are not counted, so this is not a guaranteed worldwide top 100. Rank arrows compare with your previous snapshot.</p>}
