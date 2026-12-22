@@ -66,6 +66,7 @@ async function refresh() {
       return {
         rank: i + 1, id: g.id, placeId: g.rootPlaceId, name: g.name, playing: g.playing, visits: g.visits,
         creator: g.creator?.name || 'Unknown', genre: genre && genre !== 'All' ? genre : null,
+        description: (g.description || '').slice(0, 600), maxPlayers: g.maxPlayers, created: g.created, updated: g.updated,
         rating: n ? (100 * v.upVotes) / n : null, icon: icons.get(g.id) || null,
       };
     }),
