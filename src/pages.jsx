@@ -43,12 +43,12 @@ export const List = ({ title, items, show }) => <section className="card"><h3>{t
 
 export const credit=<p><small>Historical statistics by <a href="https://devstack.works" target="_blank" rel="noreferrer">DevStack</a> (updates approximately every 15 minutes). Live leaderboard statistics from Roblox.</small></p>;
 export function TrendStatus({state,range}){return <div className="info">{state.busy&&<p>Loading shared historical trends…</p>}{state.error&&<p>Historical trends are temporarily unavailable. Live statistics are unaffected. <button onClick={state.retry}>Retry</button></p>}{state.data?.historyUnavailable&&<p>Historical comparison unavailable. Showing the official Roblox Top Trending chart instead. <button onClick={state.retry}>Retry</button></p>}{state.data&&!state.data.historyUnavailable&&<p>{state.data.covered} of {state.data.total} games in the provider’s current top chart have comparable data. {range==='7d'?"Today’s average versus the same day last week.":`Player-count change over ${range}, as reported by DevStack.`} Retrieved {when(Date.parse(state.data.retrievedAt))}.</p>}{credit}</div>;}
-export default function Pages({page,data,status,favs,star,cmp,toggle}){
+export default function Pages({page,param,data,status,favs,star,cmp,toggle}){
  const [range,setRange]=useState('24h');
  const trends=useRemote(['overview','trending'].includes(page)?`/api/trends?range=${range}`:null);
  const games=data?.games||[];
  if(page==='compare')return <Compare games={games} cmp={cmp} toggle={toggle} updatedAt={data?.updatedAt} stale={status==='Stale'}/>;
- if(page==='games')return <Browse/>;
+ if(page==='games')return <Browse key={param||'catalog'} param={param}/>;
  if(page.startsWith('place-'))return <AnyGame key={page} place={page.slice(6)} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;
  if(page.startsWith('game-')){const id=page.slice(5),g=games.find(x=>String(x.id)===id);return <AnyGame key={page} id={id} initial={g} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;}
  const moved=trends.data?.rows||[],top=(key,dir=1)=>moved.filter(g=>g[key]!=null&&g[key]*dir>0).sort((a,b)=>(b[key]-a[key])*dir);

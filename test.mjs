@@ -167,3 +167,52 @@ assert.deepEqual(filterDiscovery(studioSignals,'studios').map(g=>g.id),[1,2]);
 assert.deepEqual(individualStudioSignals(studioSignals).map(g=>g.id),[3,4]);
 assert.deepEqual(individualStudioSignals([]),[]);
 console.log('V3.1.5 tests passed: related studio signals use verified identity and growth without counting them as qualifying studios.');
+
+// V4: official Roblox experience search, cursor continuation and explicit tracked fallback.
+const {normalizeExperienceSearch}=await import('./lib/experience-search.js');
+const sg=(id,more={})=>({universeId:id,rootPlaceId:id+1000,name:`Public game ${id}`,playerCount:0,totalUpVotes:9,totalDownVotes:1,...more});
+const searchResponse={searchResults:[{contentGroupType:'Game',contents:[sg(1001),sg(1001),sg(1002,{isSponsored:true}),sg(1003,{playerCount:null,totalUpVotes:null}),sg(-1)]},{contentGroupType:'User',contents:[sg(1004)]}],nextPageToken:'more-token'};
+let normalized=normalizeExperienceSearch(searchResponse);assert.deepEqual(normalized.games.map(x=>x.id),[1001,1003]);assert.equal(normalized.games[0].playing,0);assert.equal(normalized.games[0].rating,90);assert.equal(normalized.games[1].rating,null);assert.equal(normalized.nextToken,'more-token');assert.throws(()=>normalizeExperienceSearch({unexpected:true}));
+let searchCalls=0;
+globalThis.fetch=async raw=>{const u=new URL(raw);if(u.pathname.endsWith('/omni-search')){
+ searchCalls++;assert.match(u.searchParams.get('sessionId'),/^[a-f0-9-]{36}$/);
+ if(u.searchParams.get('searchQuery')==='Catalog')return new Response('',{status:503});
+ if(u.searchParams.get('pageToken')==='more-token')return Response.json({searchResults:[{contentGroupType:'Game',contents:[sg(1005)]}],nextPageToken:null});
+ return Response.json(searchResponse);
+ }if(u.hostname==='thumbnails.roblox.com')return Response.json({data:[{targetId:1001,state:'Completed',imageUrl:'https://tr.rbxcdn.com/icon'},{targetId:1003,state:'Completed',imageUrl:'https://bad.example/icon'}]});
+ if(u.hostname==='api.rolimons.com')return Response.json({success:true,games:{1234:['Catalog one',1,null]}});
+ throw Error('Unexpected search URL '+raw);
+};
+let sr=await call(catalog,'/api/catalog?mode=search&search=Fixture%20New');
+assert.equal(sr.body.scope,'roblox');assert.equal(sr.body.games[0].icon,'https://tr.rbxcdn.com/icon');assert.equal(sr.body.games[1].icon,null);assert.equal(sr.body.nextCursor,'r:more-token');assert.equal(sr.body.coverage,null);
+sr=await call(catalog,'/api/catalog?mode=search&search=Fixture%20New&cursor=r%3Amore-token');assert.equal(sr.body.games[0].id,1005);assert.equal(sr.body.done,true);
+assert.equal((await call(catalog,'/api/catalog?mode=search&search=Fixture%20New&cursor=invalid')).code,400);
+sr=await call(catalog,'/api/catalog?mode=search&search=Catalog');assert.equal(sr.body.scope,'fallback');assert.match(sr.body.notice,/tracked/);assert.ok(sr.body.games.length);
+assert.equal((await call(catalog,'/api/catalog?mode=search&search=Catalog&cursor=r%3Abad')).code,502);
+assert.equal(searchCalls,4);
+console.log('V4 experience search tests passed: normalization, ads and duplicates, optional thumbnails, provider cursors, explicit fallback and page failure.');
+
+// Public profile sections: filter creator identity, strip unexpected/private fields,
+// expose thumbnails only from Roblox CDN, and validate inventory type and relationship row cursor.
+let profileRequests=0;
+globalThis.fetch=async raw=>{profileRequests++;const u=new URL(raw);
+ if(u.pathname.endsWith('/search/items/details')){
+  assert.equal(u.searchParams.get('CreatorTargetId'),'5432');assert.equal(u.searchParams.get('CreatorType'),'Group');
+  return Response.json({data:[{id:91,name:'Public shirt',itemType:'Asset',creatorTargetId:5432,creatorType:'Group',price:10,email:'not-public@example.invalid'},{id:92,name:'Other creator',creatorTargetId:5432,creatorType:'User'},{id:93,name:'Wrong ID',creatorTargetId:9999,creatorType:'Group'}],nextPageCursor:'market-next'});
+ }
+ if(u.pathname.includes('/relationships/')){assert.equal(u.searchParams.get('model.startRowIndex'),'0');return Response.json({relatedGroups:[{id:12,name:'Partner'}],nextRowIndex:25,totalGroupCount:60});}
+ if(u.pathname.includes('/inventory/8'))return new Response('',{status:403});
+ if(u.pathname==='/v1/assets')return Response.json({data:[{targetId:91,state:'Completed',imageUrl:'https://tr.rbxcdn.com/item'}]});
+ throw Error('Unexpected profile URL '+raw);
+};
+let prof=await call(details,'/api/details?kind=group&id=5432&section=marketplace');
+assert.equal(prof.body.items.length,1);assert.equal(prof.body.items[0].email,undefined);assert.equal(prof.body.items[0].price,10);assert.equal(prof.body.images['item:91'],'https://tr.rbxcdn.com/item');assert.equal(prof.body.nextCursor,'market-next');
+prof=await call(details,'/api/details?kind=group&id=5432&section=allies');assert.equal(prof.body.items[0].id,12);assert.equal(prof.body.nextCursor,'25');
+prof=await call(details,'/api/details?kind=player&id=5432&section=inventory&assetType=8');assert.equal(prof.body.status,'restricted');
+const pre=profileRequests;
+assert.equal((await call(details,'/api/details?kind=player&id=5432&section=inventory&assetType=999')).code,400);
+assert.equal((await call(details,'/api/details?kind=group&id=5432&section=allies&cursor=notnumeric')).code,400);
+assert.equal((await call(details,'/api/details?kind=player&id=5432&section=presence')).body.status,'restricted');
+assert.equal((await call(details,'/api/details?kind=group&id=5432&section=social')).body.status,'restricted');
+assert.equal(profileRequests,pre);
+console.log('V4 player and community tests passed: verified creator items, safe public fields, thumbnails, relationships, inventory validation and restricted access.');
