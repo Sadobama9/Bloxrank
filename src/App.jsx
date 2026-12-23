@@ -4,6 +4,7 @@ import More from './more.jsx';
 import Directory from './directory.jsx';
 import Analytics from './analytics.jsx';
 import { view } from './logic.js';
+import Navigation from './navigation.jsx';
 
 const short = n => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
@@ -17,7 +18,7 @@ export default function App() {
   
   const [cmp, setCmp] = useState([]);
   const [hash, setHash] = useState(location.hash.slice(1));
-  const page = hash.split('=')[0] || 'leaderboard';
+  const page = hash.split('=')[0] || 'overview';
   const directory = ['players','groups'].includes(page);
   const running = useRef(false);
   useEffect(() => {
@@ -64,14 +65,11 @@ export default function App() {
   const link = g => `https://www.roblox.com/games/${g.placeId}`;
 
   return (<>
-    <nav><b>BloxRank</b>
-      {!directory && <><span>{data ? `Updated ${new Date(data.updatedAt).toLocaleTimeString()}` : 'Connecting'}</span>
-      <button onClick={refresh} disabled={busy}>{busy ? 'Refreshing' : 'Refresh'}</button></>}
-      <div className="tabs">{['overview', 'leaderboard', 'games', 'analytics', 'trending', 'discover', 'compare', 'stats', 'watchlist', 'players', 'groups'].map(t => <a key={t} href={`#${t}`} aria-current={page === t ? 'page' : undefined}>{t[0].toUpperCase() + t.slice(1)}{t === 'compare' && cmp.length ? ` (${cmp.length})` : ''}</a>)}</div></nav>
-    <main>
+    <Navigation page={page} cmp={cmp.length} favs={favs.length} data={data} busy={busy} stale={!!stale} directory={directory} refresh={refresh}/>
+    <main id="main-content" tabIndex={-1}>
       {page === 'leaderboard' && <header>
-        <h1>Roblox games people are playing now</h1>
-        {data && <p><strong>{games.reduce((s, g) => s + g.playing, 0).toLocaleString()}</strong> players across {games.length} ranked games</p>}
+        <div className="eyebrow">Live rankings</div><h1>Leaderboard</h1>
+        {data && <p><b>{games.reduce((s, g) => s + g.playing, 0).toLocaleString()}</b> players across {games.length} ranked games</p>}
       </header>}
       {!directory && (error || stale) && <div className="warn" role="alert">
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}

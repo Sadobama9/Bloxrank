@@ -115,3 +115,10 @@ assert.equal((await analyticsCall('mode=game&id=555')).body.game.change24h,20);
 assert.equal((await analyticsCall('mode=engagement&id=555')).body.engagement.sessionMin,8);
 globalThis.setTimeout=realTimeout;
 console.log('V2 analytics tests passed: scoring, missing data, history coverage, engagement validation, list deduplication, API validation and caching.');
+
+const {navigation,quickNav,activeNav,navItems}=await import('./src/navigation.js');
+assert.equal(new Set(navItems.map(i=>i.id)).size,11);
+assert.deepEqual(navItems.map(i=>i.id).sort(),['overview','leaderboard','games','analytics','trending','discover','compare','stats','watchlist','players','groups'].sort());
+assert.deepEqual(quickNav.map(i=>i.id),['overview','leaderboard','games','analytics']);
+assert.equal(activeNav('game-123'),'games');assert.equal(activeNav('place-123'),'games');assert.equal(activeNav('players'),'players');
+console.log('Navigation model tests passed: all 11 routes, mobile shortcuts, nested game routes.');

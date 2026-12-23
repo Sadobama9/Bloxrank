@@ -46,3 +46,7 @@ The new Analytics tab offers a scored ranking of the existing live leaderboard p
 BloxRank Score v1 is a heuristic, not an official ranking or prediction. Popularity (40%) uses a fixed logarithmic scale, 24-hour momentum (25%) maps -100% to 0 and +100% to 100, approval (20%) is the Roblox like ratio, and lifetime favorite intensity (15%) reaches 100 at a 1% favorite/visit ratio. All four inputs are required. Scores use Roblox live counts and DevStack growth, retrieved at different times. The ranking covers only the overlap of the current leaderboard and available historical momentum. Historical consistency is shown separately rather than included in the score without comparable coverage. Session minutes are provider data, not verified Roblox internal retention. No future or missing observations are interpolated.
 
 New routes: `/api/analytics?mode=list&list=rising&range=24h`, `mode=list&list=new`, `mode=list&list=breakout`, `mode=game&id=<universeId>`, `mode=engagement&id=<universeId>`. See https://devstack.works/api-docs. Mock tests cover the new routes and scoring; live provider shapes should be verified after deployment.
+
+## V2.1 — Cozy workspace
+
+Mobile quick navigation (Home, Ranks, Games, Analytics, More), grouped desktop sidebar and accessible native menu dialog. Overview is the default page; existing hash links remain supported. Overview prioritizes live player activity and movement, with source coverage in expandable details. Analytics and profile detail selections are compact native controls. No API, authentication or data-provider changes.
