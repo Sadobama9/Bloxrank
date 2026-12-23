@@ -49,8 +49,8 @@ export default function Pages({page,param,data,status,favs,star,cmp,toggle}){
  const games=data?.games||[];
  if(page==='compare')return <Compare games={games} cmp={cmp} toggle={toggle} updatedAt={data?.updatedAt} stale={status==='Stale'}/>;
  if(page==='games')return <Browse key={param||'catalog'} param={param}/>;
- if(page.startsWith('place-'))return <AnyGame key={page} place={page.slice(6)} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;
- if(page.startsWith('game-')){const id=page.slice(5),g=games.find(x=>String(x.id)===id);return <AnyGame key={page} id={id} initial={g} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;}
+ if(page.startsWith('place-'))return <AnyGame key={page} place={page.slice(6)} initialTab={param} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;
+ if(page.startsWith('game-')){const id=page.slice(5),g=games.find(x=>String(x.id)===id);return <AnyGame key={page} id={id} initialTab={param} initial={g} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;}
  const moved=trends.data?.rows||[],top=(key,dir=1)=>moved.filter(g=>g[key]!=null&&g[key]*dir>0).sort((a,b)=>(b[key]-a[key])*dir);
  const total=games.reduce((s,g)=>s+g.playing,0),updated=games.filter(g=>g.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
  if(page==='overview'){

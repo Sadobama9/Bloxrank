@@ -216,3 +216,35 @@ assert.equal((await call(details,'/api/details?kind=player&id=5432&section=prese
 assert.equal((await call(details,'/api/details?kind=group&id=5432&section=social')).body.status,'restricted');
 assert.equal(profileRequests,pre);
 console.log('V4 player and community tests passed: verified creator items, safe public fields, thumbnails, relationships, inventory validation and restricted access.');
+
+// V4.1: every valid public universe can be analyzed, regardless of leaderboard membership.
+const {intelligence,resolvedGrowth}=await import('./lib/scoring.js');
+const now41=Date.now(),h41=Array.from({length:96},(_,i)=>({t:now41-(95-i)*900000,players:100+i}));
+assert.equal(resolvedGrowth(null,h41,now41).classification,'Breakout');
+assert.equal(resolvedGrowth(null,h41.slice(-2),now41).classification,'Unavailable');
+assert.equal(resolvedGrowth({change24h:0},h41,now41).classification,'Stable');
+const g41={playing:1000,visits:10000,favorites:100,rating:90};
+assert.equal(intelligence(g41,{change24h:55},h41,now41).score,gameScore(g41,55).score);
+assert.ok(intelligence(g41,null,h41,now41).health.score!==null);
+assert.equal(intelligence(g41,null,[],now41).score,null);
+let scanCalls=0;
+globalThis.fetch=async raw=>{
+ scanCalls++;const u=new URL(raw);
+ if(u.hostname==='games.roblox.com'&&u.pathname==='/v1/games')return Response.json({data:[{id:654321,rootPlaceId:654322,name:'Outside charts',playing:1000,visits:10000,favoritedCount:100,creator:{id:77,type:'Group',name:'Studio'}},{id:654323,rootPlaceId:654324,name:'Untracked history',playing:20,visits:10000,favoritedCount:0}]});
+ if(u.hostname==='games.roblox.com'&&u.pathname==='/v1/games/votes')return Response.json({data:[{id:654321,upVotes:9,downVotes:1},{id:654323,upVotes:1,downVotes:1}]});
+ if(u.hostname==='devstack.works'&&u.pathname==='/api/games')return Response.json({games:[{universeId:654321,change24h:55,change1h:2},{universeId:999999,change24h:999}]});
+ if(u.pathname.includes('/recommendations/')){assert.equal(u.searchParams.get('MaxRows'),'15');assert.equal(u.searchParams.get('IsTruncatedResultsEnabled'),'false');return Response.json({games:[{id:654323,name:'Related'}],nextPaginationKey:'next-recommendation'});}
+ throw Error('Unexpected scan URL '+raw);
+};
+assert.equal((await analyticsCall('mode=scan&ids=bad')).code,400);
+assert.equal((await analyticsCall('mode=scan&ids='+Array.from({length:51},(_,i)=>i+1).join(','))).code,400);
+assert.equal(scanCalls,0);
+globalThis.setTimeout=(fn,ms,...args)=>realTimeout(fn,Math.min(ms,5),...args);
+let scanned=await analyticsCall('mode=scan&ids=654323,654321,654321');assert.equal(scanned.code,200);assert.equal(scanned.body.rows.length,2);
+assert.equal(scanned.body.rows[0].score,gameScore(g41,55).score);assert.equal(scanned.body.rows[0].momentum,'Breakout');assert.equal(scanned.body.rows[0].game.creatorId,77);
+assert.equal(scanned.body.rows[1].score,null);assert.equal(scanned.body.rows[1].momentum,'Unavailable');
+assert.equal(scanCalls,3);
+const related41=await call(details,'/api/details?kind=game&id=654321&section=recommendations');
+assert.equal(related41.body.items[0].id,654323);assert.equal(related41.body.nextCursor,'next-recommendation');
+globalThis.setTimeout=realTimeout;
+console.log('V4.1 tests passed: search-only scores, breakout signals, strong-history fallback, missing history, deduplicated batch requests, recommendation pagination.');

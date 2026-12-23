@@ -13,7 +13,7 @@ function publicOnly(v,depth=0){
 }
 const cdn=v=>{try{const u=new URL(v);return u.protocol==='https:'&&(u.hostname==='rbxcdn.com'||u.hostname.endsWith('.rbxcdn.com'))?u.href:null;}catch{return null;}};
 const read=url=>cached(url.href,120000,()=>json(url.href));
-function unpack(b,k,s){if(!b||typeof b!=='object'||b.errors||b.error)throw Error('Unexpected response');if(s==='avatar'||(k==='group'&&s==='info'))return [b];for(const v of [b,b.data,b.items,b.outfits,b.gamePasses,b.relatedGames,b.relatedGroups,b.groupRelationships,b.relationships,b.announcements,b.nameHistory])if(Array.isArray(v))return v;throw Error('Unexpected response');}
+function unpack(b,k,s){if(!b||typeof b!=='object'||b.errors||b.error)throw Error('Unexpected response');if(s==='avatar'||(k==='group'&&s==='info'))return [b];for(const v of [b,b.data,b.items,b.outfits,b.gamePasses,b.relatedGames,b.games,b.relatedGroups,b.groupRelationships,b.relationships,b.announcements,b.nameHistory])if(Array.isArray(v))return v;throw Error('Unexpected response');}
 export default async function handler(req,res){
  const p=new URL(req.url,'http://localhost').searchParams,k=p.get('kind'),id=p.get('id'),section=p.get('section'),cursor=p.get('cursor')||'',role=p.get('role')||'',assetType=p.get('assetType')||'8';
  const spec=Object.hasOwn(lists,k)&&Object.hasOwn(lists[k],section)?lists[k][section]:null;
@@ -30,6 +30,7 @@ export default async function handler(req,res){
   url.search=new URLSearchParams({Category:'1',CreatorType:k==='player'?'User':'Group',CreatorTargetId:id,IncludeNotForSale:'true',Limit:'30',...(cursor?{Cursor:cursor}:{})});
  }
  else if(k==='game'&&['info','votes'].includes(section))url.searchParams.set('universeIds',id);
+ else if(k==='game'&&section==='recommendations'){url.searchParams.set('MaxRows','15');url.searchParams.set('IsTruncatedResultsEnabled','false');if(cursor)url.searchParams.set('PaginationKey',cursor);}
  else if(k==='game'&&section==='passes'){url.searchParams.set('passView','Full');url.searchParams.set('pageSize','25');if(cursor)url.searchParams.set('pageToken',cursor);}
  else if(k==='player'&&section==='outfits'){url.searchParams.set('itemsPerPage','25');if(cursor)url.searchParams.set('paginationToken',cursor);}
  else if(k==='player'&&section==='avatar')url.searchParams.set('selectionTypes','AvatarModel');
@@ -50,7 +51,7 @@ export default async function handler(req,res){
    const batch=async(path,param,ids,prefix)=>{if(!ids.length)return;try{const thumb=new URL('https://thumbnails.roblox.com/v1/'+path+'?'+new URLSearchParams({[param]:ids.join(','),size:'150x150',format:'Png',isCircular:'false'}));const result=await read(thumb);for(const r of result.data||[])if(r.state==='Completed'&&validId(r.targetId)&&cdn(r.imageUrl))images[prefix+r.targetId]=cdn(r.imageUrl);}catch{}};
    await Promise.all([batch(path,param,ids,'item:'),batch('bundles/thumbnails','bundleIds',bundles,'bundle:')]);
   }
-  const next=relationship?(Number.isSafeInteger(b.nextRowIndex)&&b.nextRowIndex>Number(cursor||0)&&b.nextRowIndex<Number(b.totalGroupCount)?String(b.nextRowIndex):null):[b.nextPageCursor,b.nextPageToken,b.paginationToken].find(v=>typeof v==='string'&&v&&v!==cursor&&v.length<=1024)||null;
+  const next=relationship?(Number.isSafeInteger(b.nextRowIndex)&&b.nextRowIndex>Number(cursor||0)&&b.nextRowIndex<Number(b.totalGroupCount)?String(b.nextRowIndex):null):[b.nextPageCursor,b.nextPageToken,b.paginationToken,b.nextPaginationKey].find(v=>typeof v==='string'&&v&&v!==cursor&&v.length<=1024)||null;
   cacheResponse(res,120);return res.status(200).json({items,nextCursor:next,preview,images,source:'Roblox',retrievedAt:new Date().toISOString()});
  }
  catch(e){if([401,403].includes(e.status))return unavailable('restricted','Restricted or authentication required for this Roblox data.');if(e.status===404||e.status===410)return unavailable('unavailable','Roblox does not expose this endpoint or record.');if(e.status===400)return unavailable('unavailable','Roblox rejected this data request.');return unavailable(e.status===429?'rate_limited':'temporary',e.status===429?'Roblox rate limit reached. Try again later.':'Provider temporarily unavailable. Try again later.',true);}

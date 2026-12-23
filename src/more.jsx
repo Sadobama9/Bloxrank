@@ -24,21 +24,21 @@ export default function More({ page, data, favs, star }) {
     const moved = trends.data?.historyUnavailable?null:trends.data?.rows;
     const choose = () => { const others = pool.filter(g => g.id !== pick?.id); const from = others.length ? others : pool; setPick(from[Math.floor(Math.random() * from.length)]); };
     const playing = g => num(g.playing);
-    return <><h1>Discover</h1><a className="section-link" href="#lab">Explore Discovery Lab →</a>
-      <div className="actions">
-        <select aria-label="Genre" value={f.genre} onChange={e => { setF({ ...f, genre: e.target.value }); setPick(null); }}><option value="">All genres</option>{genres.map(x => <option key={x}>{x}</option>)}</select>
-        {[['players', 'Min players'], ['rating', 'Min liked %']].map(([k, label]) => <input key={k} type="number" min="0" aria-label={label} placeholder={label} value={f[k]} onChange={e => { setF({ ...f, [k]: e.target.value }); setPick(null); }} />)}
-        <button className="surprise" onClick={choose} disabled={!pool.length}>Surprise Me</button>
+    return <div className="discover-page"><header className="page-heading"><h1>Discover</h1><p>Find something new to play.</p><a className="section-link" href="#lab">Explore Discovery Lab →</a></header>
+      <div className="card discover-controls">
+        <label className="discover-genre"><span>Genre</span><select aria-label="Genre" value={f.genre} onChange={e => { setF({ ...f, genre: e.target.value }); setPick(null); }}><option value="">All genres</option>{genres.map(x => <option key={x}>{x}</option>)}</select></label>
+        {[['players', 'Min players'], ['rating', 'Min liked %']].map(([k, label]) => <label key={k}><span>{label}</span><input type="number" min="0" max={k==='rating'?100:undefined} aria-label={label} placeholder="Any" value={f[k]} onChange={e => { setF({ ...f, [k]: e.target.value }); setPick(null); }} /></label>)}
+        <button className="surprise" onClick={choose} disabled={!pool.length}>Surprise me</button>
       </div>
       {!pool.length && <p>No tracked games match these filters.</p>}
       {pick && <div className="card hero">{pick.icon && <img src={pick.icon} alt="" />}<div><h3><a href={`#game-${pick.id}`}>{pick.name}</a></h3><small>{num(pick.playing)} playing</small><br /><a className="play" href={`https://www.roblox.com/games/${pick.placeId}`} target="_blank" rel="noreferrer">Play on Roblox</a></div></div>}
-      <div className="cards">
-        {moved ? <List title="Trending in the last hour (DevStack)" items={moved.filter(g => g.pct > 0).sort((a, b) => b.pct - a.pct)} show={g => `+${g.pct.toFixed(1)}%`} />
+      <div className="cards discover-lists">
+        {moved ? <List title="Trending · last hour" items={moved.filter(g => g.pct > 0&&(!(f.genre||f.players||f.rating)||pool.some(x=>x.id===g.id))).sort((a, b) => b.pct - a.pct)} show={g => `+${g.pct.toFixed(1)}%`} />
           : <section className="card"><h3>Trending</h3><p>{(trends.error||trends.data?.historyUnavailable) ? "Historical trends unavailable." : "Loading shared trends…"}</p></section>}
-        <List title={`Popular: ${f.genre || 'all genres'}`} items={games.filter(g => !f.genre || g.genre === f.genre)} show={playing} />
-        <List title="Highest rated" items={games.filter(g => g.rating != null).sort((a, b) => b.rating - a.rating)} show={g => `${Math.round(g.rating)}%`} />
-        <List title="Recently updated" items={games.filter(g => g.updated).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))} show={g => new Date(g.updated).toLocaleDateString()} />
-      </div></>;
+        <List title={`Popular: ${f.genre || 'all genres'}`} items={pool.slice().sort((a,b)=>b.playing-a.playing)} show={playing} />
+        <List title="Highest rated" items={pool.filter(g => g.rating != null).sort((a, b) => b.rating - a.rating)} show={g => `${Math.round(g.rating)}%`} />
+        <List title="Recently updated" items={pool.filter(g => g.updated).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))} show={g => new Date(g.updated).toLocaleDateString()} />
+      </div></div>;
   }
   if (page === 'stats') {
     const share = v => `${((100 * v) / total).toFixed(1)}%`;
