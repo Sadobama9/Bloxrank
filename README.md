@@ -1,6 +1,6 @@
 # BloxRank — API-only update
 
-Unofficial Roblox fan project. React/Vite, Vercel serverless functions. **No database, cron service, API keys, environment variables, accounts, browser persistence, or user-side historical collection required.**
+Unofficial Roblox fan project. React/Vite, Vercel serverless functions. **No database, cron service, API keys, environment variables, accounts, or user-side historical collection required. Optional personal preferences use local browser storage.**
 
 ## Deploy to your existing GitHub / Vercel project
 
@@ -14,7 +14,7 @@ Unofficial Roblox fan project. React/Vite, Vercel serverless functions. **No dat
 - Official Roblox chart and game APIs: live leaderboard, metadata, votes and thumbnails. Checks up to 150 chart candidates; not a complete worldwide leaderboard. Existing 120-second server cache; warm-instance stale fallback, not guaranteed after cold starts.
 - DevStack (https://devstack.works/api-docs): publicly documented keyless history and trend API. Historical points are provider observations, not visitor snapshots. Overview/Trending use the provider's top-playing chart, then batched details for 1h/24h/7d. Seven-day change means today's average compared with the same day last week. Approximate absolute gains/losses derive from rounded provider percentages; weekly absolute values and historical rank movement/new entries are not inferred. If it fails, the official Roblox Top Trending chart is shown as a chart, not as historical growth. Game and comparison history support provider 24h/7d/30d ranges. The site does not promise data availability for every game. DevStack fair use asks for caching and roughly one request per second; requests are cached, serialized within a warm instance, with cooldown on HTTP 429. CDN caching reduces repeat invocations but cannot guarantee cross-instance quota enforcement without a shared coordination service.
 - Rolimon's (https://www.rolimons.com/games): tracked game list, keyless catalog endpoint `https://api.rolimons.com/games/v1/gamelist`, documented format in Roblox developer community. Catalog-wide search and player/name sorting, random sampling on the server, repeat avoidance. Catalog values are provider counts, not guaranteed real-time. The catalog is curated; random does not mean every Roblox experience. Fallback is up to 250 Roblox chart candidates. Detailed stats resolve place IDs to universe IDs through Roblox; Play links use root place IDs. Global catalog sorts by visits/favorites/ratings cannot be supported by the Rolimon's list; the live leaderboard retains visits and rating sorts. Individual game stats still show visits, favorites, ratings when supplied. The former unverified revenue estimates have been removed.
-- No client-side persistent data storage. Watchlist and comparison choices are temporary UI state; comparisons may be shared by URL. Persistent personal watchlists and notifications are not provided. No historical rank arrows or invented history.
+- Watchlists are stored locally in the browser; comparison choices are temporary and may be shared by URL. No background notifications are provided. No historical rank arrows or invented history.
 
 ## Development
 
@@ -24,7 +24,7 @@ Node 22 recommended. `npm ci`, `npm run dev`, `npm test`, `npm run build`. Vite 
 - `#players` and `#groups` provide name search, ID/profile URL lookup and shareable ID-based pages. Search pages and public created-experience lists support cursor pagination.
 - `GET /api/directory?kind=player|group&mode=search|profile|games` uses only fixed public Roblox domains, bounded query strings and numeric IDs. Search accepts `q` and optional `cursor`; profile accepts `id`; games accepts `id` and optional `cursor`.
 - Profile information, public connection counts, groups/roles, community membership totals, and public created experiences use Roblox Users, Friends, Groups, Games and Thumbnails APIs. Legacy public search and profile routes can change; no cookie or API key is used. Restricted or unavailable fields are shown as unavailable, never inferred. No live presence, private inventory, personal account information, or Robux balances are collected.
-- Server-side short-lived caching and request coalescing use the existing provider utility. No localStorage, database, cron job or environment variables are needed. Directory calls are independent of game leaderboard and historical providers. The main leaderboard is not polled while the directory is open.
+- Server-side short-lived caching and request coalescing use the existing provider utility. No database, cron job or environment variables are needed. Personal settings use localStorage when available. Directory calls are independent of game leaderboard and historical providers. The main leaderboard is not polled while the directory is open.
 - API references: https://create.roblox.com/docs/cloud/reference/features/users ; https://create.roblox.com/docs/cloud/reference/domains/groups ; https://create.roblox.com/docs/cloud/reference/domains/games ; https://create.roblox.com/docs/cloud/reference/domains/thumbnails ; https://create.roblox.com/docs/cloud/reference/domains/friends . Public legacy search routes also documented at https://github.com/alexbnewhouse/PyRoblox/blob/main/docs/roblox-endpoints.md .
 - Deploy through existing ZIP updater. Verify a player ID (e.g. 1), a group ID (e.g. 7), name search, public experience links and mobile layout after deployment. Mock tests exercise partial failures and input validation; upstream access and production deployment are not verified in the development sandbox.
 
@@ -50,3 +50,16 @@ New routes: `/api/analytics?mode=list&list=rising&range=24h`, `mode=list&list=ne
 ## V2.1 — Cozy workspace
 
 Mobile quick navigation (Home, Ranks, Games, Analytics, More), grouped desktop sidebar and accessible native menu dialog. Overview is the default page; existing hash links remain supported. Overview prioritizes live player activity and movement, with source coverage in expandable details. Analytics and profile detail selections are compact native controls. No API, authentication or data-provider changes.
+
+## V3.0 — Final workspace release
+
+- Unified search uses the existing catalog/directory routes in parallel, with separate source failures. Name search returns up to eight results per source; full directories remain available. Numeric searches check a game place ID, player ID and group ID; Roblox URLs open the matching profile directly.
+- Studio rankings use creator type + ID from Roblox game details, never display-name matching. Rankings and portfolios cover the current tracked games only. Missing stats are counted as missing, not zero; per-metric coverage is shown.
+- Market snapshot shows player concentration, tracked genre distribution, provider-reported growth, and a clearly labeled smaller/highly-rated games heuristic. It is not a forecast.
+- My Space uses browser storage for saved games, player/group profiles, recent profiles/searches, and appearance. Clearing browser data removes them; they are not synced.
+- Five mobile navigation categories, section links, desktop universal search, cozy/dark/light theme options.
+- CSV export for leaderboard snapshots and tracked creators, with spreadsheet formula protection.
+- PWA manifest and icons, production-only service worker. Offline mode shows a reconnect screen, never stale live API values. Installation depends on browser support.
+- No new credentials, database, or authentication. Existing public API restrictions still apply.
+
+Run `npm ci`, `npm test`, and `npm run build` before deployment. The GitHub ZIP updater validates these automatically.

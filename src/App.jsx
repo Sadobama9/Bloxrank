@@ -5,6 +5,10 @@ import Directory from './directory.jsx';
 import Analytics from './analytics.jsx';
 import { view } from './logic.js';
 import Navigation from './navigation.jsx';
+import {PersonalProvider,useStored,MySpace} from './personal.jsx';
+import Search from './search.jsx';
+import {Studio,Market,ExportGames} from './studio.jsx';
+import {navItems} from './navigation.js';
 
 const short = n => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
@@ -12,14 +16,16 @@ export default function App() {
   const [snap, setSnap] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [favs, setFavs] = useState([]);
+  const [favs, setFavs] = useStored('games',[]);
   const [f, setF] = useState({ q: '', genre: '', sort: 'playing', only: false });
 
   
   const [cmp, setCmp] = useState([]);
   const [hash, setHash] = useState(location.hash.slice(1));
-  const page = hash.split('=')[0] || 'overview';
+  const requested = hash.split('=')[0] || 'overview';
+  const page = navItems.some(i=>i.id===requested)||requested==='search'||/^(game|place)-\d+$/.test(requested)?requested:'overview';
   const directory = ['players','groups'].includes(page);
+  const independent = directory || page==='search';
   const running = useRef(false);
   useEffect(() => {
     const read = () => {
@@ -49,12 +55,12 @@ export default function App() {
     running.current = false;
   }, []);
   useEffect(() => {
-    if(directory) return;
+    if(independent) return;
     const tick = () => { if (!document.hidden) refresh(); };
     refresh(); const t = setInterval(tick, 60000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick); };
-  }, [refresh,directory]);
+  }, [refresh,independent]);
 
   const data = snap?.data, games = data?.games || [];
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -64,18 +70,18 @@ export default function App() {
   const max = Math.max(1, ...games.map(g => g.playing));
   const link = g => `https://www.roblox.com/games/${g.placeId}`;
 
-  return (<>
-    <Navigation page={page} cmp={cmp.length} favs={favs.length} data={data} busy={busy} stale={!!stale} directory={directory} refresh={refresh}/>
+  return (<PersonalProvider favs={favs} star={star}>
+    <Navigation page={page} cmp={cmp.length} favs={favs.length} data={data} busy={busy} stale={!!stale} directory={independent} refresh={refresh}/>
     <main id="main-content" tabIndex={-1}>
       {page === 'leaderboard' && <header>
         <div className="eyebrow">Live rankings</div><h1>Leaderboard</h1>
         {data && <p><b>{games.reduce((s, g) => s + g.playing, 0).toLocaleString()}</b> players across {games.length} ranked games</p>}
-      </header>}
-      {!directory && (error || stale) && <div className="warn" role="alert">
+      <ExportGames games={games} updatedAt={data?.updatedAt}/></header>}
+      {!independent && (error || stale) && <div className="warn" role="alert">
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}
         <button onClick={refresh}>Retry</button></div>}
 
-      {directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
+      {page==='search'?<Search key={hash} param={hash.slice(7)}/>:page==='watchlist'?<MySpace games={games}/>:page==='studios'?<Studio data={data}/>:page==='market'?<Market data={data}/>:directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
         status={!data ? 'Unavailable' : stale ? 'Stale' : 'Live'} /> : <>
       <section className="podium" aria-label="Top three">
         {games.slice(0, 3).map(g => <a key={g.id} href={link(g)} target="_blank" rel="noreferrer">
@@ -113,5 +119,5 @@ export default function App() {
         <p>BloxRank is an unofficial fan project, not affiliated with or endorsed by Roblox Corporation.</p>
       </footer>
     </main>
-  </>);
+  </PersonalProvider>);
 }

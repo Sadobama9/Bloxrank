@@ -49,5 +49,5 @@ export default function More({ page, data, favs, star }) {
       <Bars title="Genres" items={group('genre')} /><Bars title="Most popular creators" items={group('creator')} />
     </div></>;
   }
-  return <><h1>Watchlist</h1><p>This session only. No account, browser storage or background monitoring is used.</p>{!favs.length&&<p>Tap a star to watch a game during this visit.</p>}<div className="cards">{favs.map(id=>{const g=games.find(x=>x.id===id);return <div className="card" key={id}><a href={`#game-${id}`}>{g?.name||`Game ${id}`}</a><b>{g?`${num(g.playing)} playing, #${g.rank}`:'Outside the current leaderboard'}</b><button onClick={()=>star(id)}>Remove</button></div>;})}</div></>;
+  return <><h1>Watchlist</h1><p>Saved locally in this browser. No account or background monitoring.</p>{!favs.length&&<p>Tap a star to watch a game in this browser.</p>}<div className="cards">{favs.map(id=>{const g=games.find(x=>x.id===id);return <div className="card" key={id}><a href={`#game-${id}`}>{g?.name||`Game ${id}`}</a><b>{g?`${num(g.playing)} playing, #${g.rank}`:'Outside the current leaderboard'}</b><button onClick={()=>star(id)}>Remove</button></div>;})}</div></>;
 }

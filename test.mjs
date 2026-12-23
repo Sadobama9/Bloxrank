@@ -9,7 +9,7 @@ import trends from './api/trends.js';
 const realNow=Date.now;let now=realNow();Date.now=()=>now;
 const realTimeout=globalThis.setTimeout;globalThis.setTimeout=(fn,ms,...args)=>realTimeout(fn,Math.min(ms,5),...args);
 let robloxDown=false,devDown=false,roliDown=false,limited=true;
-const idRows=ids=>ids.map(id=>({id,rootPlaceId:id+1000,name:`G${id}`,playing:id,visits:1000-id,creator:{name:'Test'},favoritedCount:4}));
+const idRows=ids=>ids.map(id=>({id,rootPlaceId:id+1000,name:`G${id}`,playing:id,visits:1000-id,creator:{name:'Test',id:314,type:'Group'},favoritedCount:4}));
 const sample=Array.from({length:100},(_,i)=>({universeId:i+1,placeId:i+1001,name:`G${i+1}`,playing:1000+i,change1h:10,change24h:-20,changeWeek:5}));
 globalThis.fetch=async raw=>{const u=new URL(raw),p=u.pathname,ids=(u.searchParams.get('universeIds')||'').split(',').map(Number);
  if(u.hostname==='devstack.works'){if(devDown)return new Response('',{status:401});if(p.endsWith('/history'))return Response.json({points:[[Math.floor(now/1000)-3600,100,110],[Math.floor(now/1000)-900,150,170]]});if(p.includes('/lists/'))return Response.json({games:sample});if(p.endsWith('/games')||p.endsWith('/dashboard'))return Response.json({games:sample.filter(g=>u.searchParams.get('ids').split(',').includes(String(g.universeId)))});}
@@ -22,11 +22,11 @@ globalThis.fetch=async raw=>{const u=new URL(raw),p=u.pathname,ids=(u.searchPara
  if(p.endsWith('/icons'))return Response.json({data:[]});return Response.json({data:idRows(ids)});
 };
 const call=async(handler,url)=>{const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};await handler({url},res);return res;};
-const live=await call(games,'/api/games');assert.equal(live.code,200);assert.equal(live.body.games.length,100);assert.equal(new Set(live.body.games.map(g=>g.id)).size,100);assert.deepEqual([live.body.games[0].playing,live.body.games.at(-1).playing],[120,21]);assert.equal(live.body.games[0].placeId,1120);assert.equal(live.body.games[0].rating,75);
+const live=await call(games,'/api/games');assert.equal(live.code,200);assert.equal(live.body.games.length,100);assert.equal(new Set(live.body.games.map(g=>g.id)).size,100);assert.deepEqual([live.body.games[0].playing,live.body.games.at(-1).playing],[120,21]);assert.equal(live.body.games[0].placeId,1120);assert.equal(live.body.games[0].rating,75);assert.equal(live.body.games[0].creatorId,314);assert.equal(live.body.games[0].creatorType,'Group');
 assert.deepEqual(view(live.body.games,{q:'g12',genre:'',sort:'playing',only:false},[]).map(g=>g.id),[120]);
 const list=await call(catalog,'/api/catalog?page=2');assert.equal(list.code,200);assert.equal(list.body.coverage,85);assert.equal(list.body.games.length,30);assert.equal(list.body.games[0].playing,54);assert.equal((await call(catalog,'/api/catalog?search=Catalog%2085')).body.games.length,1);
 const pick=await call(catalog,'/api/catalog?random=1');assert.equal(pick.code,200);assert.ok(pick.body.game.placeId>=1001);assert.equal(pick.headers['Cache-Control'],'no-store');const again=await call(catalog,`/api/catalog?random=1&exclude=${pick.body.game.placeId}`);assert.notEqual(again.body.game.placeId,pick.body.game.placeId);
-const detail=await call(catalog,'/api/catalog?place=1001');assert.equal(detail.body.game.id,1);assert.equal(detail.body.game.placeId,1001);assert.equal((await call(catalog,'/api/catalog?id=foo')).code,400);
+const detail=await call(catalog,'/api/catalog?place=1001');assert.equal(detail.body.game.id,1);assert.equal(detail.body.game.placeId,1001);assert.equal(detail.body.game.creatorId,314);assert.equal((await call(catalog,'/api/catalog?id=foo')).code,400);
 const h=await call(past,'/api/past?id=1&range=24h');assert.equal(h.code,200);assert.equal(h.body.points.length,2);assert.equal(h.body.points[1].players,150);assert.equal((await call(past,'/api/past?id=1&range=99d')).code,400);
 for(const range of ['1h','24h','7d']){const t=await call(trends,`/api/trends?range=${range}`);assert.equal(t.code,200);assert.equal(t.body.covered,100);assert.equal(t.body.rows[0].pct,range==='1h'?10:range==='24h'?-20:5);if(range==='7d')assert.equal(t.body.rows[0].diff,null);}
 now+=1000000;devDown=true;const noHist=await call(past,'/api/past?id=2&range=7d');assert.equal(noHist.code,502);const fallback=await call(trends,'/api/trends?range=24h');assert.equal(fallback.code,200);assert.equal(fallback.body.historyUnavailable,true);assert.equal(fallback.body.rows.length,0);assert.ok(fallback.body.chart.length);
@@ -117,8 +117,18 @@ globalThis.setTimeout=realTimeout;
 console.log('V2 analytics tests passed: scoring, missing data, history coverage, engagement validation, list deduplication, API validation and caching.');
 
 const {navigation,quickNav,activeNav,navItems}=await import('./src/navigation.js');
-assert.equal(new Set(navItems.map(i=>i.id)).size,11);
-assert.deepEqual(navItems.map(i=>i.id).sort(),['overview','leaderboard','games','analytics','trending','discover','compare','stats','watchlist','players','groups'].sort());
-assert.deepEqual(quickNav.map(i=>i.id),['overview','leaderboard','games','analytics']);
+assert.equal(new Set(navItems.map(i=>i.id)).size,13);
+assert.deepEqual(navItems.map(i=>i.id).sort(),['overview','leaderboard','games','analytics','trending','discover','compare','stats','watchlist','players','groups','studios','market'].sort());
+assert.deepEqual(quickNav.map(i=>i.id),['overview','games','analytics','players','watchlist']);
 assert.equal(activeNav('game-123'),'games');assert.equal(activeNav('place-123'),'games');assert.equal(activeNav('players'),'players');
-console.log('Navigation model tests passed: all 11 routes, mobile shortcuts, nested game routes.');
+console.log('Navigation model tests passed: all 13 routes, mobile shortcuts, nested game routes.');
+
+const {directRoute,validId,studios,market,csv}=await import('./src/intelligence.js');
+assert.equal(directRoute('https://www.roblox.com/games/123/test'),'place-123');
+assert.equal(directRoute('https://www.roblox.com/users/42/profile'),'players=42');
+assert.equal(directRoute('https://www.roblox.com/communities/77/test'),'groups=77');
+assert.equal(directRoute('https://evil.example/games/123'),null);
+assert.equal(validId('9007199254740992'),false);
+const studioGames=[{id:1,creator:'Same',creatorId:22,creatorType:'Group',playing:50,visits:100,genre:'Action'},{id:2,creator:'Same',creatorId:22,creatorType:'User',playing:30,visits:200,genre:'Action'},{id:3,creator:'Same',creatorId:22,creatorType:'Group',playing:20,visits:null,genre:'Other'},{id:4,creator:'Unknown',playing:10,visits:12}];
+const ss=studios(studioGames);assert.equal(ss.length,2);assert.equal(ss[0].playing.value,70);assert.equal(ss[0].visits.covered,1);assert.equal(ss[0].visits.value,100);assert.equal(market(studioGames).total,110);assert.equal(market(studioGames).genres[0].players,80);assert.equal(market([]).top10,null);assert.equal(csv([['=1+1','A"B',null,12]]),`"'=1+1","A""B","","12"`);
+console.log('V3 intelligence tests passed: safe URL routing, creator identity, coverage, market share, CSV escaping.');
