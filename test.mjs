@@ -151,3 +151,19 @@ assert.equal(normalizedLines([{name:'zero',pts:[{t:1,players:0},{t:2,players:5}]
 const dr=discoveryRows([{id:1,name:'A',playing:1000,rating:90,creatorType:'Group',creatorId:9},{id:2,name:'B',playing:1500,rating:95,creatorType:'Group',creatorId:9},{id:3,name:'C',playing:50000,rating:80}], [{id:1,name:'A',pct:50,change1h:2},{id:2,name:'B',pct:20},{id:3,name:'C',pct:-20}], [{id:4,name:'D',playing:200,rating:92,change24h:1,change1h:-2},{id:1,name:'duplicate',change24h:50}]);
 assert.equal(dr.length,4);assert.equal(dr.find(g=>g.id===1).name,'A');assert.equal(filterDiscovery(dr,'gems').length,2);assert.equal(filterDiscovery(dr,'emerging').length,1);assert.equal(filterDiscovery(dr,'steady')[0].id,4);assert.equal(filterDiscovery(dr,'cooling')[0].id,3);assert.equal(filterDiscovery(dr,'studios').length,2);assert.equal(filterDiscovery(dr,'rated').length,3);
 console.log('V3.1 Game Intelligence tests passed: thresholds, coverage and freshness, health score, normalized comparisons, discovery deduplication and studio identity.');
+
+// V3.1.5: preserve strict studio matching while offering distinct, real related suggestions.
+const {individualStudioSignals}=await import('./lib/game-intelligence.js');
+const studioSignals=[
+ {id:1,live:true,creatorType:'Group',creatorId:12,change24h:30},
+ {id:2,live:true,creatorType:'Group',creatorId:12,change24h:12},
+ {id:3,live:true,creatorType:'User',creatorId:12,change24h:25},
+ {id:4,live:true,creatorType:'Group',creatorId:13,change24h:10},
+ {id:5,live:false,creatorType:'Group',creatorId:14,change24h:70},
+ {id:6,live:true,creatorType:'Group',creatorId:15,change24h:null},
+ {id:7,live:true,creatorType:'Group',creatorId:16,change24h:9.99}
+];
+assert.deepEqual(filterDiscovery(studioSignals,'studios').map(g=>g.id),[1,2]);
+assert.deepEqual(individualStudioSignals(studioSignals).map(g=>g.id),[3,4]);
+assert.deepEqual(individualStudioSignals([]),[]);
+console.log('V3.1.5 tests passed: related studio signals use verified identity and growth without counting them as qualifying studios.');
