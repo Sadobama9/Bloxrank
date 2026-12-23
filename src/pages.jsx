@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {useRemote,useHistories} from './remote.js';
+import {useRemote} from './remote.js';
+import Compare from './compare.jsx';
 import Past from './past.jsx';
 import Browse,{AnyGame} from './browse.jsx';
 const num = n => (n == null ? 'n/a' : Math.round(n).toLocaleString());
@@ -21,17 +22,19 @@ export function Chart({ title, lines, field, span, invert, maxGap, format = when
   const ts = all.map(p => p.t), vs = all.map(p => p[field]);
   const t0 = Math.min(...ts), t1 = Math.max(...ts), lo = Math.min(...vs), hi = Math.max(...vs);
   const x = t => 5 + (590 * (t - t0)) / (t1 - t0 || 1);
-  const y = v => { const f = (v - lo) / (hi - lo || 1); return 5 + 150 * (invert ? f : 1 - f); };
+  const y = v => { const f = (v - lo) / (hi - lo || 1); return hi===lo?80:5 + 150 * (invert ? f : 1 - f); };
   const gap = maxGap ?? 6e5;
   const near = at == null ? null : ts.reduce((a, b) => (Math.abs(x(b) - at) < Math.abs(x(a) - at) ? b : a));
   return <section><h3>{title}</h3><small>{invert ? `Top #${lo}, bottom #${hi}` : `High ${num(hi)}, low ${num(lo)}`}</small>
-    <svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label={title}
+    <div className="chart-legend">{lines.map((l,i)=><span key={l.name}><i style={{background:COLORS[i%COLORS.length]}}/>{l.name} ({l.pts.length} samples)</span>)}</div>
+    <svg tabIndex={0} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();setAt(a=>e.key==='Home'?5:e.key==='End'?595:Math.max(5,Math.min(595,(a??300)+(e.key==='ArrowLeft'?-20:20))));}}} viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label={title}
       onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); setAt((600 * (e.clientX - r.left)) / r.width); }}>
       {lines.map((l, i) => <path key={l.name} stroke={COLORS[i]} d={l.pts.map((p, j) => `${j && p.t - l.pts[j - 1].t <= gap ? 'L' : 'M'}${x(p.t)} ${y(p[field])}h0`).join('')} />)}
+      {lines.map((l,i)=>l.pts.map((p,j)=> (j===0||p.t-l.pts[j-1].t>gap)&&(!l.pts[j+1]||l.pts[j+1].t-p.t>gap)?<circle key={l.name+p.t} cx={x(p.t)} cy={y(p[field])} r={2.5} fill={COLORS[i]}/>:null))}
       {near != null && <path stroke="#777" d={`M${x(near)} 0V160`} />}
     </svg>
     <small>{format(t0)} to {format(t1)}</small>
-    <small>{near == null ? 'Tap the chart for values.' : `${format(near)}: ${lines.map(l => `${l.name} ${num(l.pts.find(p => p.t === near)?.[field])}`).join(', ')}`}</small>
+    <small>{near == null ? 'Tap the chart or use arrow keys for values.' : `${format(near)}: ${lines.map(l => `${l.name} ${num(l.pts.find(p => p.t === near)?.[field])}`).join(', ')}`}</small>
   </section>;
 }
 
@@ -41,12 +44,12 @@ export const List = ({ title, items, show }) => <section className="card"><h3>{t
 export const credit=<p><small>Historical statistics by <a href="https://devstack.works" target="_blank" rel="noreferrer">DevStack</a> (updates approximately every 15 minutes). Live leaderboard statistics from Roblox.</small></p>;
 export function TrendStatus({state,range}){return <div className="info">{state.busy&&<p>Loading shared historical trends…</p>}{state.error&&<p>Historical trends are temporarily unavailable. Live statistics are unaffected. <button onClick={state.retry}>Retry</button></p>}{state.data?.historyUnavailable&&<p>Historical comparison unavailable. Showing the official Roblox Top Trending chart instead. <button onClick={state.retry}>Retry</button></p>}{state.data&&!state.data.historyUnavailable&&<p>{state.data.covered} of {state.data.total} games in the provider’s current top chart have comparable data. {range==='7d'?"Today’s average versus the same day last week.":`Player-count change over ${range}, as reported by DevStack.`} Retrieved {when(Date.parse(state.data.retrievedAt))}.</p>}{credit}</div>;}
 export default function Pages({page,data,status,favs,star,cmp,toggle}){
- const [range,setRange]=useState('24h'),[chartRange,setChartRange]=useState('24h');
+ const [range,setRange]=useState('24h');
  const trends=useRemote(['overview','trending'].includes(page)?`/api/trends?range=${range}`:null);
- const games=data?.games||[], picked=page==='compare'?cmp.map(id=>games.find(g=>g.id===id)).filter(Boolean):[];
- const hist=useHistories(picked.map(g=>g.id),chartRange);
+ const games=data?.games||[];
+ if(page==='compare')return <Compare games={games} cmp={cmp} toggle={toggle} updatedAt={data?.updatedAt} stale={status==='Stale'}/>;
  if(page==='games')return <Browse/>;
- if(page.startsWith('place-'))return <AnyGame key={page} place={page.slice(6)} favs={favs} star={star}/>;
+ if(page.startsWith('place-'))return <AnyGame key={page} place={page.slice(6)} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;
  if(page.startsWith('game-')){const id=page.slice(5),g=games.find(x=>String(x.id)===id);return <AnyGame key={page} id={id} initial={g} favs={favs} star={star} cmp={cmp} toggle={toggle}/>;}
  const moved=trends.data?.rows||[],top=(key,dir=1)=>moved.filter(g=>g[key]!=null&&g[key]*dir>0).sort((a,b)=>(b[key]-a[key])*dir);
  const total=games.reduce((s,g)=>s+g.playing,0),updated=games.filter(g=>g.updated).sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
@@ -66,6 +69,5 @@ export default function Pages({page,data,status,favs,star,cmp,toggle}){
  <details className="source-details"><summary>Data sources &amp; coverage</summary><p>Live totals cover tracked games, not all of Roblox. Trend rankings use the provider’s chart pool. Last live update: {data?when(Date.parse(data.updatedAt)):'Unavailable'}.</p>{trends.data&&!trends.data.historyUnavailable&&<p>{trends.data.covered} of {trends.data.total} games in the provider’s current top chart have comparable data. {range==='7d'?"Today’s average versus the same day last week.":`Player-count change over ${range}, as reported by DevStack.`} Retrieved {when(Date.parse(trends.data.retrievedAt))}.</p>}{credit}</details></div>;
  }
  if(page==='trending')return <><h1>Trending</h1><Picker value={range} set={setRange}/><TrendStatus state={trends} range={range}/><details><summary>How this works</summary><p>All history is supplied by the external provider, not collected by visitors. Absolute changes are approximate, derived from rounded percentage changes. Historical ranks and exact new chart entries are unavailable; weekly average changes cannot be converted into live player gains.</p></details><div className="cards wide">{trends.data?.chart&&<List title="Roblox Top Trending (current chart)" items={trends.data.chart} show={g=>g.playing==null?"Trending":`${num(g.playing)} playing`}/>}{trends.data&&!trends.data.historyUnavailable&&<><List title="Fastest growing (%)" items={top('pct')} show={g=>percent(g.pct)}/><List title="Biggest percentage declines" items={top('pct',-1)} show={g=>percent(g.pct)}/>{range!=='7d'&&<><List title="Estimated player gains" items={top('diff')} show={g=>`≈ ${signed(g.diff)}`}/><List title="Estimated player losses" items={top('diff',-1)} show={g=>`≈ ${signed(g.diff)}`}/></>}</>}<List title="Recently updated (live leaderboard)" items={updated} show={g=>date(g.updated)}/></div></>;
- const lines=picked.map(g=>({name:g.name,pts:hist.rows?.[g.id]||[]}));
- return <><h1>Compare</h1><select aria-label="Add a game" value="" disabled={cmp.length>=4} onChange={e=>toggle(Number(e.target.value))}><option value="">Add a game</option>{games.filter(g=>!cmp.includes(g.id)).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select>{!picked.length?<p>Pick up to four leaderboard games.</p>:<><div className="scroll"><table><thead><tr><th/>{picked.map(g=><th key={g.id}>{g.name}<button onClick={()=>toggle(g.id)}>Remove</button></th>)}</tr></thead><tbody>{[['Players',g=>num(g.playing)],['Rank',g=>`#${g.rank}`],['Visits',g=>num(g.visits)],['Liked',g=>g.rating==null?'Unavailable':`${Math.round(g.rating)}%`]].map(([label,fmt])=><tr key={label}><th>{label}</th>{picked.map(g=><td key={g.id}>{fmt(g)}</td>)}</tr>)}</tbody></table></div><button onClick={()=>share(location.href)}>Share comparison</button><div className="picker">{['24h','7d','30d'].map(r=><button key={r} aria-pressed={chartRange===r} onClick={()=>setChartRange(r)}>{r}</button>)}</div>{hist.busy&&<p>Loading history…</p>}{!!hist.failed&&<p className="warn">Some game histories are unavailable. <button onClick={hist.retry}>Retry</button></p>}<Chart title="Recorded player counts" field="players" lines={lines} maxGap={chartRange==='24h'?1800000:chartRange==='7d'?7200000:28800000}/>{credit}</>}</>;
+ return null;
 }

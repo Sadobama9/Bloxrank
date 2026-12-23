@@ -117,11 +117,11 @@ globalThis.setTimeout=realTimeout;
 console.log('V2 analytics tests passed: scoring, missing data, history coverage, engagement validation, list deduplication, API validation and caching.');
 
 const {navigation,quickNav,activeNav,navItems}=await import('./src/navigation.js');
-assert.equal(new Set(navItems.map(i=>i.id)).size,13);
-assert.deepEqual(navItems.map(i=>i.id).sort(),['overview','leaderboard','games','analytics','trending','discover','compare','stats','watchlist','players','groups','studios','market'].sort());
+assert.equal(new Set(navItems.map(i=>i.id)).size,14);
+assert.deepEqual(navItems.map(i=>i.id).sort(),['overview','leaderboard','games','analytics','trending','discover','compare','stats','watchlist','players','groups','studios','market','lab'].sort());
 assert.deepEqual(quickNav.map(i=>i.id),['overview','games','analytics','players','watchlist']);
 assert.equal(activeNav('game-123'),'games');assert.equal(activeNav('place-123'),'games');assert.equal(activeNav('players'),'players');
-console.log('Navigation model tests passed: all 13 routes, mobile shortcuts, nested game routes.');
+console.log('Navigation model tests passed: all 14 routes, mobile shortcuts, nested game routes.');
 
 const {directRoute,validId,studios,market,csv}=await import('./src/intelligence.js');
 assert.equal(directRoute('https://www.roblox.com/games/123/test'),'place-123');
@@ -132,3 +132,22 @@ assert.equal(validId('9007199254740992'),false);
 const studioGames=[{id:1,creator:'Same',creatorId:22,creatorType:'Group',playing:50,visits:100,genre:'Action'},{id:2,creator:'Same',creatorId:22,creatorType:'User',playing:30,visits:200,genre:'Action'},{id:3,creator:'Same',creatorId:22,creatorType:'Group',playing:20,visits:null,genre:'Other'},{id:4,creator:'Unknown',playing:10,visits:12}];
 const ss=studios(studioGames);assert.equal(ss.length,2);assert.equal(ss[0].playing.value,70);assert.equal(ss[0].visits.covered,1);assert.equal(ss[0].visits.value,100);assert.equal(market(studioGames).total,110);assert.equal(market(studioGames).genres[0].players,80);assert.equal(market([]).top10,null);assert.equal(csv([['=1+1','A"B',null,12]]),`"'=1+1","A""B","","12"`);
 console.log('V3 intelligence tests passed: safe URL routing, creator identity, coverage, market share, CSV escaping.');
+
+// V3.1: intelligence classifications, data confidence, score and discovery.
+const {momentum,healthScore,historyConfidence,normalizedLines,discoveryRows,filterDiscovery}=await import('./lib/game-intelligence.js');
+for(const [value,label] of [[50,'Breakout'],[49.9,'Rising'],[10,'Rising'],[9.9,'Stable'],[-9.9,'Stable'],[-10,'Cooling down'],[-30,'Falling'],[-100,'Falling'],[-101,'Unavailable'],[null,'Unavailable'],[NaN,'Unavailable']])assert.equal(momentum(value),label);
+const clock=Date.now(),points=Array.from({length:96},(_,i)=>({t:clock-(95-i)*900000,players:100}));
+assert.equal(historyConfidence(points,'24h',clock).complete,true);
+assert.equal(historyConfidence(points.slice(0,72),'24h',clock).complete,false);
+assert.equal(historyConfidence(points.slice(24),'24h',clock).complete,false);
+assert.equal(historyConfidence([], '24h',clock).label,'Unavailable');
+assert.equal(healthScore({rating:100,visits:10000,favorites:100},points,clock).score,82.5);
+assert.equal(healthScore({rating:null,visits:10000,favorites:100},points,clock).score,null);
+assert.equal(healthScore({rating:100,visits:10000,favorites:100},points.slice(-2),clock).score,null);
+assert.equal(healthScore({rating:100,visits:0,favorites:0},points,clock).score,null);
+const lines=[{name:'A',pts:points.slice(0,4)},{name:'B',pts:points.slice(1,4).map((p,i)=>({...p,players:10*(i+1)}))}];
+const aligned=normalizedLines(lines,'24h');assert.equal(aligned.length,2);assert.equal(aligned[0].pts[0].index,100);assert.equal(aligned[1].pts.at(-1).index,300);
+assert.equal(normalizedLines([{name:'zero',pts:[{t:1,players:0},{t:2,players:5}]}],'24h').length,0);
+const dr=discoveryRows([{id:1,name:'A',playing:1000,rating:90,creatorType:'Group',creatorId:9},{id:2,name:'B',playing:1500,rating:95,creatorType:'Group',creatorId:9},{id:3,name:'C',playing:50000,rating:80}], [{id:1,name:'A',pct:50,change1h:2},{id:2,name:'B',pct:20},{id:3,name:'C',pct:-20}], [{id:4,name:'D',playing:200,rating:92,change24h:1,change1h:-2},{id:1,name:'duplicate',change24h:50}]);
+assert.equal(dr.length,4);assert.equal(dr.find(g=>g.id===1).name,'A');assert.equal(filterDiscovery(dr,'gems').length,2);assert.equal(filterDiscovery(dr,'emerging').length,1);assert.equal(filterDiscovery(dr,'steady')[0].id,4);assert.equal(filterDiscovery(dr,'cooling')[0].id,3);assert.equal(filterDiscovery(dr,'studios').length,2);assert.equal(filterDiscovery(dr,'rated').length,3);
+console.log('V3.1 Game Intelligence tests passed: thresholds, coverage and freshness, health score, normalized comparisons, discovery deduplication and studio identity.');

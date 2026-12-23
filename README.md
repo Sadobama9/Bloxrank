@@ -63,3 +63,12 @@ Mobile quick navigation (Home, Ranks, Games, Analytics, More), grouped desktop s
 - No new credentials, database, or authentication. Existing public API restrictions still apply.
 
 Run `npm ci`, `npm test`, and `npm run build` before deployment. The GitHub ZIP updater validates these automatically.
+
+## V3.1 — Game Intelligence
+
+- Game profiles and Analytics show 24-hour momentum labels (Breakout ≥ +50%, Rising ≥ +10%, Stable between −10% and +10%, Cooling down ≤ −10%, Falling ≤ −30%). Missing or invalid changes are unavailable; these are historical classifications.
+- Game Health Score v1 is separate from the existing BloxRank Score. It uses 35% observed 24-hour momentum, 25% consistency (100 minus coefficient of variation in percent), 20% Roblox approval, and 20% lifetime favorite intensity (100 at 1% favorites/visits). Momentum and consistency require at least 75% of expected 15-minute buckets and endpoints within 30 minutes of both ends of the day. All components are required, capped to 0–100; the score is not a future prediction or a retention metric.
+- Compare up to four universe IDs, including games outside the leaderboard. Add by leaderboard, catalog name search, Roblox place ID or URL. Compare absolute players and normalized growth (100 at each first observation at/after shared start, within one sample interval). Zero baselines or insufficient overlapping observations are excluded. Charts break across gaps; legend and keyboard/tap selection are available. Existing shareable hash URLs remain supported.
+- Discovery Lab joins the current Roblox leaderboard, DevStack top-playing growth and rising charts by universe ID. Presets document their exact thresholds. Steady activity uses 1h/24h change, not a full consistency analysis; growing studios require two rising tracked games sharing verified creator type/ID, not studio-wide growth. Results depend on provider coverage, not all Roblox games.
+- Confidence shows sample coverage and latest recorded observations, metadata/response timestamps and incomplete data. Response timestamps are assembly times and may reflect cached upstream data. No fabricated observations. Uses the existing APIs, bounded current chart pools and at most four on-demand history queries per comparison. No account, database, keys or cron required. No new dependencies.
+- Deploy by uploading the complete V3.1 ZIP to the repository root using the existing case-sensitive `BloxRank-*.zip` workflow. Do not unzip manually when using this workflow. GitHub Actions validates and commits the managed replacement files.

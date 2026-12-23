@@ -24,7 +24,7 @@ export default function More({ page, data, favs, star }) {
     const moved = trends.data?.historyUnavailable?null:trends.data?.rows;
     const choose = () => { const others = pool.filter(g => g.id !== pick?.id); const from = others.length ? others : pool; setPick(from[Math.floor(Math.random() * from.length)]); };
     const playing = g => num(g.playing);
-    return <><h1>Discover</h1>
+    return <><h1>Discover</h1><a className="section-link" href="#lab">Explore Discovery Lab →</a>
       <div className="actions">
         <select aria-label="Genre" value={f.genre} onChange={e => { setF({ ...f, genre: e.target.value }); setPick(null); }}><option value="">All genres</option>{genres.map(x => <option key={x}>{x}</option>)}</select>
         {[['players', 'Min players'], ['rating', 'Min liked %']].map(([k, label]) => <input key={k} type="number" min="0" aria-label={label} placeholder={label} value={f[k]} onChange={e => { setF({ ...f, [k]: e.target.value }); setPick(null); }} />)}

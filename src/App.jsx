@@ -3,6 +3,8 @@ import Pages from './pages.jsx';
 import More from './more.jsx';
 import Directory from './directory.jsx';
 import Analytics from './analytics.jsx';
+import DiscoveryLab from './game-intelligence.jsx';
+import {validId} from './intelligence.js';
 import { view } from './logic.js';
 import Navigation from './navigation.jsx';
 import {PersonalProvider,useStored,MySpace} from './personal.jsx';
@@ -20,7 +22,8 @@ export default function App() {
   const [f, setF] = useState({ q: '', genre: '', sort: 'playing', only: false });
 
   
-  const [cmp, setCmp] = useState([]);
+  const parseCompare = h => h.startsWith('compare=') ? [...new Set(h.slice(8).split(',').filter(validId).map(Number))].slice(0,4) : [];
+  const [cmp, setCmp] = useState(()=>parseCompare(location.hash.slice(1)));
   const [hash, setHash] = useState(location.hash.slice(1));
   const requested = hash.split('=')[0] || 'overview';
   const page = navItems.some(i=>i.id===requested)||requested==='search'||/^(game|place)-\d+$/.test(requested)?requested:'overview';
@@ -30,7 +33,7 @@ export default function App() {
   useEffect(() => {
     const read = () => {
       const h = location.hash.slice(1); setHash(h); scrollTo(0, 0);
-      if (h.startsWith('compare=')) setCmp(h.slice(8).split(',').map(Number).filter(Boolean).slice(0, 4));
+      if (h.startsWith('compare=')) setCmp(parseCompare(h));
     };
     read(); addEventListener('hashchange', read);
     return () => removeEventListener('hashchange', read);
@@ -38,7 +41,7 @@ export default function App() {
   useEffect(() => {
     if (page === 'compare') history.replaceState(null, '', cmp.length ? `#compare=${cmp}` : '#compare');
   }, [cmp, page]);
-  const toggle = id => setCmp(x => x.includes(id) ? x.filter(i => i !== id) : x.length < 4 ? [...x, id] : x);
+  const toggle = id => validId(id) && setCmp(x => x.includes(id) ? x.filter(i => i !== id) : x.length < 4 ? [...x, id] : x);
 
   const refresh = useCallback(async () => {
     if (running.current) return;
@@ -81,7 +84,7 @@ export default function App() {
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}
         <button onClick={refresh}>Retry</button></div>}
 
-      {page==='search'?<Search key={hash} param={hash.slice(7)}/>:page==='watchlist'?<MySpace games={games}/>:page==='studios'?<Studio data={data}/>:page==='market'?<Market data={data}/>:directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
+      {page==='search'?<Search key={hash} param={hash.slice(7)}/>:page==='watchlist'?<MySpace games={games}/>:page==='studios'?<Studio data={data}/>:page==='market'?<Market data={data}/>:directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'lab' ? <DiscoveryLab data={data} stale={!!stale} cmp={cmp} toggle={toggle}/> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
         status={!data ? 'Unavailable' : stale ? 'Stale' : 'Live'} /> : <>
       <section className="podium" aria-label="Top three">
         {games.slice(0, 3).map(g => <a key={g.id} href={link(g)} target="_blank" rel="noreferrer">
