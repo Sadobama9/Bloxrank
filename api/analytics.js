@@ -1,4 +1,5 @@
 import {dev,array,normDev,validId,cacheResponse} from '../lib/providers.js';
+import {normalizeChanges} from '../lib/discovery-sources.js';
 import {scanGames} from '../lib/scan.js';
 import {normalizeEngagement} from '../lib/analytics.js';
 export default async function handler(req,res){
@@ -12,7 +13,8 @@ export default async function handler(req,res){
   try{const data=await scanGames(ids);cacheResponse(res,data.partial?30:120);return res.status(200).json({...data,retrievedAt:new Date().toISOString()});}
   catch{return res.status(502).json({error:'Game intelligence temporarily unavailable'});}
  }
- if(!['list','game','engagement'].includes(mode)||(mode!=='list'&&!validId(id))||(mode==='list'&&(!['rising','new','breakout'].includes(list)||!['1h','24h','7d'].includes(range))))return res.status(400).json({error:'Invalid analytics request'});
+ if(mode==='coverage'){try{const b=await dev('/stats',300000);if(!Number.isSafeInteger(b?.trackedGames)||b.trackedGames<0)throw Error('Invalid coverage');cacheResponse(res,300);return res.status(200).json({trackedGames:b.trackedGames,playingInTracked:Number.isFinite(b.playingInTracked)&&b.playingInTracked>=0?b.playingInTracked:null,lastUpdate:Number.isFinite(b.lastUpdate)&&b.lastUpdate>1e9?b.lastUpdate*1000:null,source:'DevStack',retrievedAt:new Date().toISOString()});}catch{return res.status(502).json({error:'Provider coverage unavailable'});}}
+ if(!['list','game','engagement','changes'].includes(mode)||(mode!=='list'&&!validId(id))||(mode==='list'&&(!['rising','new','breakout'].includes(list)||!['1h','24h','7d'].includes(range))))return res.status(400).json({error:'Invalid analytics request'});
  try{
   let data;
   if(mode==='list'){
@@ -29,9 +31,10 @@ export default async function handler(req,res){
    }
    data={rows,list,range};
   }else if(mode==='game'){
-   const body=await dev(`/game/${id}?type=universe`),game=normDev(body.game??body.data?.game??body.data??body);
+   const body=await dev(`/game/${id}?type=universe`),raw=body.game??body.data?.game??body.data??body,game=normDev(raw);
    if(game.id!==Number(id))throw Error('Mismatched game response');
-   data={game};
+   data={game,tracking:{requested:true,trackedSince:Number.isFinite(raw.trackedSince)&&raw.trackedSince>1e9&&raw.trackedSince*1000<=Date.now()+300000?raw.trackedSince*1000:null}};
+  }else if(mode==='changes'){data={changes:normalizeChanges(await dev(`/game/${id}/changes`),id)};
   }else{
    const body=await dev(`/compare?ids=${id}`);data={engagement:normalizeEngagement(body,id)};
   }

@@ -248,3 +248,108 @@ const related41=await call(details,'/api/details?kind=game&id=654321&section=rec
 assert.equal(related41.body.items[0].id,654323);assert.equal(related41.body.nextCursor,'next-recommendation');
 globalThis.setTimeout=realTimeout;
 console.log('V4.1 tests passed: search-only scores, breakout signals, strong-history fallback, missing history, deduplicated batch requests, recommendation pagination.');
+
+// V4.2: scrape only the advertised public game index; never follow arbitrary links.
+const {parseGameIndex,permitsIndex,indexedRows,providerGame,mergeSearch,normalizeChanges}=await import('./lib/discovery-sources.js');
+const sm='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+
+ '<url><loc>https://devstack.works/tracker/game?id=1001</loc><lastmod>2026-12-24</lastmod></url>'+
+ '<url><loc>https://devstack.works/tracker/game?id=55555555</loc></url>'+
+ '<url><loc>https://devstack.works/tracker/game?id=1001</loc></url>'+
+ '<url><loc>https://bad.example/tracker/game?id=9</loc></url>'+
+ '<url><loc>https://devstack.works/tracker/creator?id=3</loc></url>'+
+ '<url><loc>https://devstack.works/tracker/game?id=9007199254740992</loc></url></urlset>';
+const robots='User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://devstack.works/sitemap-games.xml';
+assert.equal(permitsIndex(robots),true);
+assert.equal(permitsIndex(robots+'\nDisallow: /sitemap-games.xml'),false);
+assert.equal(permitsIndex('User-agent: *\nAllow: /'),false);
+assert.throws(()=>parseGameIndex('<!DOCTYPE malicious>'+sm));
+assert.deepEqual(parseGameIndex(sm).map(x=>x.placeId),[1001,55555555]);
+const mapped=indexedRows(parseGameIndex(sm),[{placeId:1001,name:'Known',playing:0}]);assert.equal(mapped[0].playing,0);assert.equal(mapped[1].playing,null);assert.equal(mapped[1].indexOnly,true);
+assert.equal(providerGame({universeId:1,placeId:2,name:'X',playing:0,likeRatio:101,icon:'https://bad.example/img'}).rating,null);
+assert.equal(mergeSearch([{id:1,placeId:2,name:'Roblox'}],[{id:1,placeId:2,name:'Other'},{id:4,placeId:5,name:'New'}]).length,2);
+assert.equal(normalizeChanges({universeId:11,changes:[{ts:Math.floor(Date.now()/1000)-60,kind:'update',impact:{before:20,after:40,pct:100,full:false}}]},11)[0].impact.full,false);
+assert.throws(()=>normalizeChanges({universeId:12,changes:[]},11));
+let sitemapCalls=0,providerSearchCalls=0,providerDetailCalls=0;
+const devRow=(id,place,name)=>({universeId:id,placeId:place,name,playing:10,visits:100,favorites:2,likeRatio:95,change24h:12,trackedSince:Math.floor(Date.now()/1000)-3600});
+globalThis.fetch=async raw=>{
+ const u=new URL(raw),path=u.pathname;
+ if(u.hostname==='devstack.works'){
+  if(path==='/robots.txt'){sitemapCalls++;return new Response(robots);}
+  if(path==='/sitemap-games.xml'){sitemapCalls++;return new Response(sm);}
+  if(path==='/api/search'){providerSearchCalls++;return Response.json({games:[devRow(601,6011,'Duplicate'),devRow(602,6022,'Supplement')]});}
+  if(path==='/api/stats')return Response.json({trackedGames:234,playingInTracked:5000,lastUpdate:Math.floor(Date.now()/1000)});
+  if(path==='/api/game/601/changes')return Response.json({universeId:601,changes:[{ts:Math.floor(Date.now()/1000)-60,kind:'update',impact:{before:100,after:120,pct:20,full:true}}]});
+  if(path.startsWith('/api/game/')){providerDetailCalls++;const id=Number(path.split('/').at(-1));return Response.json({game:devRow(id,id+1000,'Independent snapshot')});}
+ }
+ if(u.hostname==='api.rolimons.com')return Response.json({success:true,games:{1001:['Known',5,null]}});
+ if(path.endsWith('/omni-search'))return Response.json({searchResults:[{contentGroupType:'Game',contents:[sg(601,{rootPlaceId:6011})]}],nextPageToken:u.searchParams.get('pageToken')?null:'42-next'});
+ if(u.hostname==='thumbnails.roblox.com')return Response.json({data:[]});
+ if(u.hostname==='games.roblox.com'&&path==='/v1/games'){const id=u.searchParams.get('universeIds');if(id==='1000001')return new Response('',{status:503});if(id==='1000002')return new Response('',{status:403});if(id==='1000003')return new Response('',{status:429});if(id==='1000004')return Response.json({data:[]});}
+ throw Error('Unexpected V4.2 request '+raw);
+};
+globalThis.setTimeout=(fn,ms,...args)=>realTimeout(fn,Math.min(ms,5),...args);
+let webIndex=await call(catalog,'/api/catalog?mode=index&sort=unlisted');assert.equal(webIndex.code,200);assert.equal(webIndex.body.coverage,2);assert.equal(webIndex.body.unlisted,1);assert.equal(webIndex.body.games[0].placeId,55555555);
+await call(catalog,'/api/catalog?mode=index&page=2');assert.equal(sitemapCalls,2);
+let expanded=await call(catalog,'/api/catalog?mode=expanded&search=Fixture%20Expansion');
+assert.equal(expanded.code,200);assert.deepEqual(expanded.body.games.map(x=>x.id),[601,602]);assert.equal(expanded.body.supplemented,1);assert.equal(providerSearchCalls,1);
+await call(catalog,'/api/catalog?mode=expanded&search=Fixture%20Expansion&cursor=r%3A42-next');assert.equal(providerSearchCalls,1);
+const fallback42=await call(catalog,'/api/catalog?id=1000001');assert.equal(fallback42.code,200);assert.equal(fallback42.body.game.fallback,true);assert.match(fallback42.body.source,/DevStack/);
+const before42=providerDetailCalls;
+for(const [id,code] of [[1000002,403],[1000003,429],[1000004,404]])assert.equal((await call(catalog,'/api/catalog?id='+id)).code,code);
+assert.equal(providerDetailCalls,before42);
+assert.equal((await analyticsCall('mode=game&id=601')).body.tracking.requested,true);
+assert.equal((await analyticsCall('mode=coverage')).body.trackedGames,234);
+assert.equal((await analyticsCall('mode=changes&id=601')).body.changes[0].impact.pct,20);
+globalThis.setTimeout=realTimeout;
+console.log('V4.2 tests passed: advertised sitemap policy and fixed-host extraction, cache, expanded search deduplication, independent fallback, restricted/rate-limited requests, provider tracking and changes.');
+
+// V4.3: isolated persistent archive collector fixtures. No external service is called.
+const {archiveRow,ArchiveBudget,runIndexer}=await import('./lib/archive-indexer.js');
+const {archiveConfig,archiveRPC}=await import('./lib/archive-db.js');
+const {default:archiveAPI}=await import('./api/archive.js');
+const {default:indexerAPI}=await import('./api/indexer.js');
+const raw43={universeId:100,placeId:200,name:'Archive sample',playing:0,visits:150,favorites:3,likeRatio:95};
+assert.deepEqual(archiveRow(raw43),{id:100,placeId:200,name:'Archive sample',playing:0,visits:150,favorites:3,rating:95,genre:null});
+assert.equal(archiveRow({...raw43,playing:-2}).playing,null);
+assert.equal(archiveRow({...raw43,placeId:201},{universe_id:100,place_id:200,name:'Known'}),null);
+assert.equal(archiveRow({universeId:100,playing:12},{universe_id:100,place_id:200,name:'Known'}).placeId,200);
+assert.equal(archiveConfig({BLOXRANK_SUPABASE_URL:'https://attacker.example',BLOXRANK_SUPABASE_KEY:'x'.repeat(30)}),null);
+assert.equal(archiveConfig({BLOXRANK_SUPABASE_URL:'https://test-project.supabase.co',BLOXRANK_SUPABASE_KEY:'x'.repeat(30)}).url,'https://test-project.supabase.co');
+const ops43=[];
+let claimed43=true,limit43=false,attempts43=[];
+const write43=async(op,data={})=>{ops43.push([op,data]);if(op==='claim')return {claimed:claimed43,seedDue:true,runNumber:1};if(op==='seed')return {added:data.places.length};if(op==='pick')return {places:[2001,2002],games:[{universe_id:301,place_id:3001,name:'Stored'}]};if(op==='ingest')return {games:data.rows.length,saved:data.rows.filter(g=>g.playing!=null).length};return {};};
+const budget43=()=>({requests:0,canRun(){return this.requests<10;},async read(path){this.requests++;attempts43.push(path);if(limit43){const e=Error('limited');e.status=429;e.retryAfter='7200';throw e;}
+ if(path.includes('/lists/'))return {games:[raw43,raw43]};
+ if(path==='/robots.txt')return 'User-agent: *\nAllow: /\nSitemap: https://devstack.works/sitemap-games.xml';
+ if(path==='/sitemap-games.xml')return '<urlset><url><loc>https://devstack.works/tracker/game?id=2001</loc></url></urlset>';
+ if(path==='/api/game/2001')return {game:{...raw43,universeId:201,placeId:2001}};
+ if(path==='/api/game/2002'){const e=Error('Missing');e.status=404;throw e;}
+ if(path==='/api/games?ids=301')return {games:[{universeId:301,playing:10},{universeId:999,playing:777}]};
+ throw Error('Unexpected collector URL');}});
+let job43=await runIndexer({write:write43,budget:budget43()});
+assert.equal(job43.status,'ok');assert.equal(job43.seeded,1);assert.equal(job43.saved,4);assert.equal(job43.requests,7);
+assert.ok(ops43.some(([o,d])=>o==='defer'&&d.places?.includes(2002)));
+assert.ok(!ops43.flatMap(([o,d])=>o==='ingest'?d.rows:[]).some(x=>x.id===999));
+claimed43=false;attempts43=[];job43=await runIndexer({write:write43,budget:budget43()});assert.equal(job43.status,'skipped');assert.equal(attempts43.length,0);
+claimed43=true;limit43=true;job43=await runIndexer({write:write43,budget:budget43()});assert.equal(job43.status,'partial');assert.equal(job43.pausedSeconds,7200);assert.equal(job43.requests,1);
+const b43=new ArchiveBudget({fetcher:async()=>{throw Error('Unexpected network');}});await assert.rejects(b43.read('/api/game/1?evil=true'));assert.equal(b43.requests,0);
+const envNames43=['BLOXRANK_SUPABASE_URL','BLOXRANK_SUPABASE_KEY','BLOXRANK_INDEXER_ENABLED','CRON_SECRET'];
+const savedEnv43=Object.fromEntries(envNames43.map(k=>[k,process.env[k]]));for(const k of envNames43)delete process.env[k];
+assert.equal((await call(archiveAPI,'/api/archive?mode=status')).body.configured,false);
+assert.equal((await call(archiveAPI,'/api/archive?mode=history&id=bad')).code,400);
+const call43=async(h,url,headers={},method='GET')=>{const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};await h({url,headers,method},res);return res;};
+assert.equal((await call43(indexerAPI,'/api/indexer')).body.status,'disabled');
+process.env.BLOXRANK_INDEXER_ENABLED='true';process.env.CRON_SECRET='fixture-very-long-cron-secret';
+assert.equal((await call43(indexerAPI,'/api/indexer')).code,401);
+assert.equal((await call43(indexerAPI,'/api/indexer',{authorization:'Bearer '+process.env.CRON_SECRET})).code,503);
+process.env.BLOXRANK_SUPABASE_URL='https://test-project.supabase.co';process.env.BLOXRANK_SUPABASE_KEY='sb_secret_fixture_value_1234567890';
+const config43=archiveConfig();assert.equal(config43.enabled,true);
+let rpcCalls43=0;
+globalThis.fetch=async(raw,opts)=>{rpcCalls43++;assert.equal(new URL(raw).hostname,'test-project.supabase.co');assert.equal(opts.headers.apikey,config43.key);assert.ok(!opts.headers.Authorization);assert.equal(opts.redirect,'error');const args=JSON.parse(opts.body);
+ if(raw.endsWith('/br43_read')){assert.equal(args.p_mode,'status');return Response.json({games:7,samples:3});}
+ if(raw.endsWith('/br43_write')&&args.p_op==='claim')return Response.json({claimed:false});throw Error('Unexpected RPC');};
+const api43=await call(archiveAPI,'/api/archive?mode=status');assert.equal(api43.body.games,7);assert.equal(api43.body.indexingEnabled,true);assert.ok(!JSON.stringify(api43.body).includes(config43.key));
+assert.equal((await call43(indexerAPI,'/api/indexer',{authorization:'Bearer '+process.env.CRON_SECRET})).body.status,'skipped');
+assert.equal(rpcCalls43,2);
+for(const k of envNames43){if(savedEnv43[k]===undefined)delete process.env[k];else process.env[k]=savedEnv43[k];}
+console.log('V4.3 tests passed: archive config, disabled mode, protected cron, bounded sources, deduplication, identity matching, unknown values, 404/defer, rate-limit cooldown, lease skip and private RPC.');

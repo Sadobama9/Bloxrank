@@ -1,1 +1,16 @@
-{"functions":{"api/*.js":{"maxDuration":30}}}
+{
+  "functions": {
+    "api/indexer.js": {
+      "maxDuration": 60
+    },
+    "api/*.js": {
+      "maxDuration": 30
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/indexer",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}
