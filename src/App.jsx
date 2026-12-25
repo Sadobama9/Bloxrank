@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import Pages from './pages.jsx';
 import More from './more.jsx';
 import Directory from './directory.jsx';
 import Analytics from './analytics.jsx';
+const Suite=lazy(()=>import('./suite.jsx'));
 import DiscoveryLab from './game-intelligence.jsx';
 import {validId} from './intelligence.js';
 import { view } from './logic.js';
@@ -84,7 +85,7 @@ export default function App() {
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}
         <button onClick={refresh}>Retry</button></div>}
 
-      {page==='search'?<Search key={hash} param={hash.slice(7)}/>:page==='watchlist'?<MySpace games={games}/>:page==='studios'?<Studio data={data}/>:page==='market'?<Market data={data}/>:directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'lab' ? <DiscoveryLab data={data} stale={!!stale} cmp={cmp} toggle={toggle}/> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
+      {page==='suite'?<Suspense fallback={<p role="status">Loading intelligence suite…</p>}><Suite param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined} live={data}/></Suspense>:page==='search'?<Search key={hash} param={hash.slice(7)}/>:page==='watchlist'?<MySpace games={games}/>:page==='studios'?<Studio data={data}/>:page==='market'?<Market data={data}/>:directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'lab' ? <DiscoveryLab data={data} stale={!!stale} cmp={cmp} toggle={toggle}/> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
         status={!data ? 'Unavailable' : stale ? 'Stale' : 'Live'} /> : <>
       <section className="podium" aria-label="Top three">
         {games.slice(0, 3).map(g => <a key={g.id} href={link(g)} target="_blank" rel="noreferrer">

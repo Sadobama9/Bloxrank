@@ -1,11 +1,11 @@
 # BloxRank — API-only update
 
-Unofficial Roblox fan project. React/Vite, Vercel serverless functions. **No database, cron service, API keys, environment variables, accounts, or user-side historical collection required. Optional personal preferences use local browser storage.**
+Unofficial Roblox fan project. React/Vite, Vercel serverless functions. **Core browsing works without a database or keys. V4.3+ optionally uses the existing Supabase archive and protected Vercel collector; V4.4 adds no new secrets, migrations or schedules. Personal preferences and intelligence watchlists use local browser storage.**
 
 ## Deploy to your existing GitHub / Vercel project
 
 1. Extract the ZIP, open the folder, and upload its contents (not the enclosing folder) to the root of the existing repository. Commit the changes on the branch Vercel deploys.
-2. Vercel should deploy automatically using the existing integration. Framework: Vite; build command: `npm run build`; output: `dist`. The included `vercel.json` sets a function timeout, not a scheduler.
+2. Vercel should deploy automatically using the existing integration. Framework: Vite; build command: `npm run build`; output: `dist`. The included `vercel.json` preserves the V4.3 daily collector schedule and function timeouts.
 3. Open the site and try Overview, Trending, Games > Surprise Me, and an individual game page. Check `/api/games`, `/api/trends?range=24h`, `/api/catalog?random=1`, and `/api/past?id=994732206&range=24h` on your own domain. Historical outages are clearly indicated. A successful fallback trend response has `historyUnavailable: true`, not measured growth.
 4. If you previously deployed the database version (not required), remove obsolete `api/collect.js`, `api/history.js`, `lib/store.js` and its cron configuration. This package overwrites the original local storage modules with inert files so no old code is used. No secrets should be committed.
 
@@ -144,3 +144,22 @@ Vercel scheduling docs: https://vercel.com/docs/schedules/cron-jobs . Supabase d
 ## V4.3.1 — Manual collector control on mobile
 
 Open **My Space → Game archive → Owner tools · run collector now**, enter your existing Vercel `CRON_SECRET`, and press **Run collector now**. The password input is cleared on submission; the secret is sent only in the Authorization header to the same-origin, existing server endpoint and is not saved in browser storage. The existing server-side secret verification, lease, cooldown, request budget and scheduled cron remain unchanged. The panel reports success, skipped/paused outcomes, authentication errors and partial runs, with actual observation counts. Public visitors cannot trigger collection without the secret. Do not share it, paste it into a URL or use another site's API-testing service. No changes to the installed database or environment variables are required; the status cache is shorter and archive/catalog totals can still lag briefly.
+
+## V4.4 — Intelligence Suite
+
+**Upgrade from V4.3.1:** upload only the complete `BloxRank-v4.4.zip` to the repository root on main. The existing case-sensitive ZIP updater extracts, runs tests/build and commits the new project. Vercel deploys the commit. No new SQL, environment variables, Supabase project or cron configuration is required. The existing archive, RLS/RPC schema and owner collector controls remain unchanged. Open Insights → Intelligence suite; existing Analytics, Discovery Lab, Market, Compare, search, game/player/group profiles and My Space remain available.
+
+### Ten tools
+- **Breakout radar:** filter measured 24h growth by concurrent count, genre and minimum growth; optionally require a 1h rise. Signals are descriptive, not forecasts.
+- **Update impact:** search or directly link any accessible game; inspect recorded updates and provider before/after player averages, percentage difference, and full or partial windows. This is correlation, not proof of causation.
+- **Opportunity finder:** 0–100 relative genre signal combining logarithmic players per represented game (40%), rising breadth (35%), and diversity of player demand (25%). Minimum coverage rules suppress unsupported scores.
+- **Competitor intelligence:** store up to 12 public experiences, fetch counts/metadata in one official Roblox batch and available DevStack historical statistics in two bounded batches. Select up to four for existing advanced comparison. Search beyond the leaderboard.
+- **Launch tracker:** creation-date cohorts and day 1/7/14/30 milestones (daily averages require 75% four-hour buckets and near endpoints); creation date does not guarantee actual public launch.
+- **Personalized discovery:** browser-local preset and filters for genre, player count, approval, creation age, growth and server capacity. Unknown input cannot qualify for a restrictive filter.
+- **Lifecycle intelligence:** three consecutive seven-day averages from DevStack, coverage and explicit stage rules; complete comparison windows required. Show irregular BloxRank archive observations separately.
+- **Market intelligence:** sample player share, top-game concentration, growth breadth, counts and genre leaders. Not a census or estimate of Roblox-wide demand.
+- **Smart alerts:** up to 20 local rules for player count, 24h rise/drop and explicit game update dates. When Competitor intelligence or Smart alerts are open, refresh every 15 minutes while the page is visible; manual check available. First check may show already-met thresholds, subsequent alerts require a crossing or newer update. No background/push delivery, login or cross-device synchronization.
+- **Weekly intelligence report:** current weekly comparison (today's provider average vs same weekday last week), rises/declines, recent creation/update dates and separate current 24h breakout signals. Copy or download plain text. Not a scheduled email or an archived weekly report.
+
+### Source, performance and limits
+One lazily loaded suite bundle and one shared pool endpoint: three cached DevStack public lists (at most 100 each), one optional enrichment batch capped at 50, and available live Roblox chart rows; deduplicate validated universe/place identities. Data requests are fixed-host, bounded and use the existing DevStack pacing, cache and rate-limit cooldown. Competitor requests are limited to 12 validated IDs and use one official metadata request plus two provider requests. Current counts can be available before historical measurements. Missing sources are displayed as unavailable, not fabricated, and missing values do not become zeros. No restricted/private data, restriction bypass, or uncontrolled scanning. History, weekly provider fields and changes only exist where samples are returned. Studio and player/group features continue to use the existing public API services. Store preferences and rules locally without secrets; collector authentication remains server-side. Live provider availability varies. V4.4 unit/API fixture tests and production build are available through npm test and npm run build.
