@@ -599,3 +599,29 @@ button[aria-pressed=true],.picker button[aria-pressed=true],.row .mini[aria-pres
 .suite-profile-links h3{margin:0}
 @media(min-width:700px){.suite-tool-grid,.suite-weekly-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.suite-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.suite-search{grid-template-columns:minmax(0,1fr) auto;align-items:end}}
 @media(max-width:480px){.suite-switch{grid-template-columns:1fr;gap:6px}.suite-filter-grid{grid-template-columns:1fr}.suite-game-head{grid-template-columns:44px minmax(0,1fr)}.suite-game-head img,.suite-game-icon{width:44px;height:44px}.suite-game-head strong{grid-column:2;justify-self:start;text-align:left}.suite-source{grid-template-columns:1fr}.suite-source button{justify-self:start}.suite-page .intel-heading button{white-space:normal}.suite-row-actions a,.suite-row-actions button{min-height:44px}}
+
+/* Roblox API Connection — calm, mobile-first panels using the existing theme. */
+.connection-page{display:flex;flex-direction:column;gap:16px;min-width:0}
+.connection-page>section{min-width:0;display:flex;flex-direction:column;gap:14px}
+.connection-welcome>div{padding:16px 0;border-top:1px solid var(--border);display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.connection-welcome h3,.connection-account h2,.connection-item p,.connection-form p{margin:0;overflow-wrap:anywhere}
+.connection-account{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.connection-account>div{min-width:0;flex:1}
+.connection-form{display:grid;gap:12px;min-width:0}
+.connection-form label{display:flex;flex-direction:column;gap:8px;min-width:0}
+.connection-form input,.connection-form select{width:100%;min-width:0}
+.connection-form form{display:grid;gap:12px}
+.connection-sections{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}
+.connection-sections button{white-space:normal;min-height:44px;padding:10px;overflow-wrap:anywhere}
+.connection-items{display:grid;gap:10px}
+.connection-item{display:flex;gap:12px;align-items:center;min-width:0}
+.connection-item>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.connection-item img{width:56px;height:56px;object-fit:contain;border-radius:12px;flex-shrink:0}
+.connection-item small{display:block;line-height:1.5}
+.connection-chart{display:grid;gap:7px;max-height:410px;overflow:auto;margin:12px 0}
+.connection-chart-row{display:grid;grid-template-columns:44px minmax(32px,1fr) 80px;align-items:center;gap:10px;font-size:.82rem}
+.connection-chart-row>div{height:9px;background:rgba(130,120,170,.14);border-radius:6px;overflow:hidden}
+.connection-chart-row i{height:100%;display:block;background:#aa92de;border-radius:6px}
+.connection-chart-row b{text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.connection-policy{font-size:.88rem;opacity:.8}
+@media(min-width:760px){.connection-items{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-form{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-form form,.connection-form>small,.connection-form>.actions{grid-column:1/-1}.connection-form button{justify-self:start}}

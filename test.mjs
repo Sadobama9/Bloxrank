@@ -117,11 +117,11 @@ globalThis.setTimeout=realTimeout;
 console.log('V2 analytics tests passed: scoring, missing data, history coverage, engagement validation, list deduplication, API validation and caching.');
 
 const {navigation,quickNav,activeNav,navItems}=await import('./src/navigation.js');
-assert.equal(new Set(navItems.map(i=>i.id)).size,15);
-assert.deepEqual(navItems.map(i=>i.id).sort(),['overview','leaderboard','games','analytics','trending','discover','compare','stats','watchlist','players','groups','studios','market','lab','suite'].sort());
+assert.equal(new Set(navItems.map(i=>i.id)).size,16);
+assert.deepEqual(navItems.map(i=>i.id).sort(),['overview','leaderboard','games','analytics','trending','discover','compare','stats','watchlist','players','groups','studios','market','lab','suite','connection'].sort());
 assert.deepEqual(quickNav.map(i=>i.id),['overview','games','suite','players','watchlist']);
 assert.equal(activeNav('game-123'),'games');assert.equal(activeNav('place-123'),'games');assert.equal(activeNav('players'),'players');
-console.log('Navigation model tests passed: all 15 routes, mobile shortcuts, nested game routes.');
+console.log('Navigation model tests passed: all 16 routes, mobile shortcuts, nested game routes.');
 
 const {directRoute,validId,studios,market,csv}=await import('./src/intelligence.js');
 assert.equal(directRoute('https://www.roblox.com/games/123/test'),'place-123');
@@ -422,27 +422,84 @@ const prev441=Object.fromEntries(Object.keys(env441).map(k=>[k,process.env[k]]))
 const config441=authConfig();assert.ok(config441);assert.equal(authConfig({...env441,BLOXRANK_ROBLOX_REDIRECT_URI:'https://example.com/other'}),null);
 const sealed441=seal(config441,{token:'a-fixture-token',expires:Date.now()+50000},'session');
 assert.equal(unseal(config441,sealed441,'state'),null);assert.equal(unseal(config441,sealed441.slice(0,20)+'xx'+sealed441.slice(22),'session'),null);assert.equal(unseal(config441,sealed441,'session',Date.now()+60000),null);
-const cookie441=sessionHeader(config441,{token:'a-fixture-token',expires:Date.now()+50000},50).split(';')[0];
+const cookie441=sessionHeader(config441,{token:'a-fixture-token',user:{subject:'9123456',displayName:'Fixture',username:'Fixture',profileUrl:'https://www.roblox.com/users/9123456/profile'},scopes:['openid','profile','user.inventory-item:read'],expires:Date.now()+50000},50).split(';')[0];
 assert.equal(readSession({headers:{cookie:cookie441}},config441).token,'a-fixture-token');
 let oauthCalls441=0;
 globalThis.fetch=async(raw,opts)=>{
  const url=new URL(raw);
- if(url.pathname==='/oauth/v1/token'){oauthCalls441++;assert.equal(url.hostname,'apis.roblox.com');assert.equal(opts.redirect,'error');assert.equal(opts.body.get('client_secret'),env441.BLOXRANK_ROBLOX_CLIENT_SECRET);return Response.json({access_token:'fixture-session-access-token',token_type:'Bearer',expires_in:899,scope:'badge:read',refresh_token:'must-not-persist'});}
- if(url.hostname==='badges.roblox.com'){assert.equal(opts.headers.Authorization,'Bearer a-fixture-token');assert.equal(opts.redirect,'error');return Response.json({data:[{id:99123,name:'Authorized badge',secretPrivateField:'not exposed'}],nextPageCursor:'next'});}
+ if(url.pathname==='/oauth/v1/token'){oauthCalls441++;assert.equal(url.hostname,'apis.roblox.com');assert.equal(opts.redirect,'error');assert.equal(opts.body.get('client_secret'),env441.BLOXRANK_ROBLOX_CLIENT_SECRET);assert.match(opts.body.get('code_verifier'),/^[A-Za-z0-9_-]{43}$/);return Response.json({access_token:'fixture-session-access-token',token_type:'Bearer',expires_in:899,scope:'openid profile user.inventory-item:read',refresh_token:'must-not-persist'});}
+ if(url.pathname==='/oauth/v1/userinfo'){assert.equal(opts.headers.Authorization,'Bearer fixture-session-access-token');return Response.json({sub:'9123456',name:'Fixture',preferred_username:'Fixture',profile:'https://www.roblox.com/users/9123456/profile',email:'not-persisted'});}
+ if(url.pathname==='/cloud/v2/users/9123456/inventory-items'){assert.equal(url.hostname,'apis.roblox.com');assert.equal(opts.headers.Authorization,'Bearer a-fixture-token');assert.equal(opts.redirect,'error');assert.equal(url.searchParams.get('filter'),'badges=true');assert.equal(url.searchParams.get('maxPageSize'),'8');if(url.searchParams.get('pageToken'))assert.equal(url.searchParams.get('pageToken'),'next');return Response.json({inventoryItems:[{path:'users/9123456/inventory-items/private-receipt',badgeDetails:{badgeId:'99123'},addTime:'2026-12-01T10:00:00Z',secretPrivateField:'not exposed'},{path:'users/9123456/inventory-items/duplicate',badgeDetails:{badgeId:'99123'}},{path:'users/999999/inventory-items/wrong-owner',badgeDetails:{badgeId:'99124'}},{path:'users/9123456/inventory-items/other-item',assetDetails:{assetId:'99125'}}],nextPageToken:'next'});}
+ if(url.hostname==='badges.roblox.com'){assert.equal(url.pathname,'/v1/badges/99123');assert.equal(opts.headers.Authorization,undefined);assert.equal(opts.redirect,'error');return Response.json({id:99123,name:'Authorized badge',description:'A real badge description',secretPrivateField:'not exposed'});}
  if(url.hostname==='thumbnails.roblox.com')return Response.json({data:[]});
  throw Error('Unexpected fixture request');
 };
 const invoke441=async(h,url,headers={},method='GET')=>{const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(c){this.code=c;return this;},json(body){this.body=body;return this;},end(){return this;}};await h({url,headers,method},res);return res;};
 const start441=await invoke441(authAPI,'/api/roblox-auth?mode=start&id=9123456');
-assert.equal(start441.code,303);assert.match(start441.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Lax/);const state441=new URL(start441.headers.Location).searchParams.get('state'),stateCookie441=start441.headers['Set-Cookie'].split(';')[0];
+assert.equal(start441.code,303);assert.equal(new URL(start441.headers.Location).searchParams.get('code_challenge_method'),'S256');assert.equal(new URL(start441.headers.Location).searchParams.get('scope'),'openid profile user.inventory-item:read');assert.match(start441.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Lax/);const state441=new URL(start441.headers.Location).searchParams.get('state'),stateCookie441=start441.headers['Set-Cookie'].split(';')[0];
 assert.equal((await invoke441(authAPI,'/api/roblox-auth?state=wrong&code=test',{cookie:stateCookie441})).code,400);assert.equal(oauthCalls441,0);
 const callback441=await invoke441(authAPI,'/api/roblox-auth?state='+encodeURIComponent(state441)+'&code=test',{cookie:stateCookie441});assert.equal(callback441.code,303);assert.equal(callback441.headers.Location,'/#players=9123456:badges');assert.equal(oauthCalls441,1);
 assert.ok(!JSON.stringify(callback441.headers).includes('fixture-session-access-token'));assert.ok(!JSON.stringify(callback441.headers).includes('must-not-persist'));
 const badge441=await invoke441(details,'/api/details?kind=player&id=9123456&section=badges',{cookie:cookie441});
 assert.equal(badge441.body.items[0].name,'Authorized badge');assert.equal(badge441.body.items[0].secretPrivateField,undefined);assert.match(badge441.headers['Cache-Control'],/private, no-store/);assert.equal(badge441.body.authorized,true);
+assert.equal(badge441.body.items.length,1);assert.equal(badge441.body.items[0].awardedAt,'2026-12-01T10:00:00.000Z');assert.equal(badge441.body.nextCursor,'next');assert.equal(badge441.headers.Vary,'Cookie');assert.ok(!JSON.stringify(badge441.body).includes('private-receipt'));
+const badgePage442=await invoke441(details,'/api/details?kind=player&id=9123456&section=badges&cursor=next',{cookie:cookie441});assert.equal(badgePage442.body.nextCursor,null);assert.equal(badgePage442.body.items[0].id,99123);
+globalThis.fetch=async()=>{throw Error('Unauthenticated fetch must not happen');};
+assert.equal((await invoke441(details,'/api/details?kind=player&id=9123456&section=badges')).body.status,'auth_required');
+globalThis.fetch=async()=>new Response('',{status:403});
+const restricted442=await invoke441(details,'/api/details?kind=player&id=9123456&section=badges',{cookie:cookie441});assert.equal(restricted442.body.status,'restricted');assert.equal(restricted442.body.items,null);
+globalThis.fetch=async(raw,opts)=>{const u=new URL(raw);if(u.hostname==='apis.roblox.com')return Response.json({inventoryItems:[{path:'users/9123456/inventory-items/a',badgeDetails:{badgeId:'99126'}}]});if(u.hostname==='badges.roblox.com')return new Response('',{status:429});return Response.json({data:[]});};
+const partial442=await invoke441(details,'/api/details?kind=player&id=9123456&section=badges',{cookie:cookie441});assert.equal(partial442.body.items[0].id,99126);assert.equal(partial442.body.items[0].name,undefined);
+console.log('V4.4.2 Open Cloud tests passed: selected OAuth scope, badge-only filter, owner validation, award time, token-free public metadata, pagination, private caching, missing authorization, denied access, and metadata rate limit.');
 globalThis.fetch=async()=>new Response('',{status:401});
 const denied441=await invoke441(details,'/api/details?kind=player&id=9123457&section=badges');assert.equal(denied441.body.status,'auth_required');assert.equal(denied441.body.authAvailable,true);assert.equal(denied441.body.items,null);
 assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=logout',{},'GET')).code,405);
 assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=logout',{},'POST')).code,200);
+// V4.5 Roblox API Connection — official scopes, resources and aggregate metrics.
+const conn450=await import('./lib/roblox-connection.js');
+const all450=conn450.scopeSets.creator.concat('group:read');
+const session450={token:'fixture-creator-token',scopes:all450,user:{subject:'9123456',displayName:'Fixture creator',username:'Creator',profileUrl:'https://www.roblox.com/users/9123456/profile'},expires:Date.now()+600000};
+const cookie450=sessionHeader(config441,session450,600).split(';')[0],headers450={cookie:cookie450};
+const status450=await invoke441(authAPI,'/api/roblox-auth?mode=session',headers450);
+assert.equal(status450.body.connected,true);assert.equal(status450.body.account.subject,'9123456');assert.ok(!JSON.stringify(status450.body).includes('fixture-creator-token'));assert.match(status450.headers['Cache-Control'],/no-store/);
+assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=session')).body.connected,false);
+assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=metric&id=12345&metric=DailyActiveUsers&days=30')).code,401);
+const begin450=await invoke441(authAPI,'/api/roblox-auth?mode=start&intent=creator&id=12345&return=creator');
+const requested450=new URL(begin450.headers.Location).searchParams.get('scope').split(' ');
+assert.deepEqual(requested450,conn450.scopeSets.creator);assert.ok(!requested450.some(x=>/write|manage|publish/.test(x)));
+const fullStart450=await invoke441(authAPI,'/api/roblox-auth?mode=start&intent=full');assert.deepEqual(new URL(fullStart450.headers.Location).searchParams.get('scope').split(' '),conn450.scopeSets.full);
+const groupStart450=await invoke441(authAPI,'/api/roblox-auth?mode=start&intent=community');
+assert.equal(new URL(groupStart450.headers.Location).searchParams.get('scope'),conn450.scopeSets.community.join(' '));
+let metricCalls450=0,privateCalls450=0,metricWindow450=null;
+globalThis.fetch=async(raw,opts={})=>{
+ const u=new URL(raw);
+ if(u.pathname==='/oauth/v1/token/resources'){assert.equal(opts.body.get('token'),session450.token);return Response.json({resource_infos:[{owner:{id:'9123456'},resources:{universe:{ids:['12345','12345','U','67890','not-an-id']}}}]});}
+ if(u.hostname==='games.roblox.com'){assert.equal(opts.headers.Authorization,undefined);return Response.json({data:[{id:12345,name:'Fixture Creator Experience',playing:150,visits:9000,favoritedCount:300},{id:99999,name:'Wrong'}]});}
+ if(u.pathname==='/cloud/v2/users/9123456/inventory-items'){privateCalls450++;assert.equal(opts.headers.Authorization,'Bearer '+session450.token);assert.equal(opts.redirect,'error');assert.equal(u.searchParams.get('filter'),'gamePasses=true');return Response.json({inventoryItems:[{path:'users/9123456/inventory-items/private-receipt',gamePassDetails:{gamePassId:'55667'},addTime:'2026-12-01T00:00:00Z'},{path:'users/9123456/inventory-items/private-server',privateServerDetails:{privateServerId:'9999'}},{path:'users/99999/inventory-items/wrong-owner',gamePassDetails:{gamePassId:'111'}}],nextPageToken:'pass-next'});}
+ if(u.pathname==='/cloud/v2/universes/12345'){assert.equal(opts.headers.Authorization,'Bearer '+session450.token);return Response.json({path:'universes/12345',displayName:'Authorized universe',description:'Fixture',createTime:'2020-01-01T00:00:00Z',visibility:'PUBLIC',secret:'not exposed'});}
+ if(u.pathname==='/analytics-query-api/v1/universes/12345/metrics'){metricCalls450++;assert.equal(opts.headers.Authorization,'Bearer '+session450.token);assert.equal(opts.method,'POST');const b=JSON.parse(opts.body);assert.equal(b.metric,'DailyActiveUsers');assert.equal(b.granularity,'OneDay');assert.equal(b.breakdown,undefined);assert.equal(b.filter,undefined);metricWindow450=b;return Response.json({done:false,path:'v1/universes/12345/operations/metrics/fixture_op'});}
+ if(u.pathname==='/analytics-query-api/v1/universes/12345/operations/metrics/fixture_op'){assert.equal(opts.headers.Authorization,'Bearer '+session450.token);return Response.json({done:true,response:{values:[{breakdowns:[],dataPoints:[{time:metricWindow450.startTime,value:42},{time:metricWindow450.endTime,value:999},{time:metricWindow450.startTime,value:null}]},{breakdowns:['private'],dataPoints:[{time:metricWindow450.startTime,value:123456}]}]}});}
+ if(u.pathname==='/virtual-events/v3/universes/12345/game-events'){assert.equal(opts.headers.Authorization,'Bearer '+session450.token);return Response.json({gameEvents:[{universeId:'12345',title:'Update',startTime:'2026-12-26T00:00:00Z',endTime:'2026-12-26T01:00:00Z',visibility:'public',privateField:'skip'},{universeId:'99999',title:'Wrong'}],nextPageToken:'event-next'});}
+ if(u.pathname==='/cloud/v2/groups/77/roles'){assert.equal(opts.headers.Authorization,'Bearer '+session450.token);return Response.json({groupRoles:[{path:'groups/77/roles/7',displayName:'Member',rank:1,memberCount:10,secret:'skip'},{path:'groups/999/roles/8',displayName:'Wrong'}]});}
+ throw Error('Unexpected API connection fixture '+u.pathname);
+};
+const assets450=await invoke441(authAPI,'/api/roblox-auth?mode=inventory&category=passes',headers450);
+assert.equal(assets450.code,200);assert.equal(assets450.body.items.length,1);assert.equal(assets450.body.items[0].id,'55667');assert.equal(assets450.body.nextCursor,'pass-next');assert.ok(!JSON.stringify(assets450.body).includes('private-receipt'));
+assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=inventory&category=privateServers',headers450)).code,400);assert.equal(privateCalls450,1);
+const games450=await invoke441(authAPI,'/api/roblox-auth?mode=resources',headers450);assert.deepEqual(games450.body.games.map(g=>g.id),['12345','67890']);assert.equal(games450.body.games[0].name,'Fixture Creator Experience');assert.equal(games450.body.games[1].publicMetadata,false);
+assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=metric&id=99999&metric=DailyActiveUsers&days=30',headers450)).code,403);assert.equal(metricCalls450,0);
+assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=metric&id=12345&metric=invalid&days=30',headers450)).code,400);
+const query450=await invoke441(authAPI,'/api/roblox-auth?mode=metric&id=12345&metric=DailyActiveUsers&days=30',headers450);assert.equal(query450.body.pending,true);assert.ok(!JSON.stringify(query450.body).includes('fixture-creator-token'));
+const ticket450=encodeURIComponent(query450.body.ticket);
+const other450=sessionHeader(config441,{...session450,token:'other-token'},600).split(';')[0];
+assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=operation&ticket='+ticket450,{cookie:other450})).code,400);
+const result450=await invoke441(authAPI,'/api/roblox-auth?mode=operation&ticket='+ticket450,headers450);assert.deepEqual(result450.body.points,[{time:metricWindow450.startTime,value:42}]);assert.equal(result450.body.pending,false);
+const universe450=await invoke441(authAPI,'/api/roblox-auth?mode=universe&id=12345',headers450);assert.equal(universe450.body.name,'Authorized universe');assert.equal(universe450.body.secret,undefined);
+const events450=await invoke441(authAPI,'/api/roblox-auth?mode=events&id=12345',headers450);assert.equal(events450.body.items.length,1);assert.equal(events450.body.items[0].title,'Update');assert.equal(events450.body.items[0].privateField,undefined);
+const roles450=await invoke441(authAPI,'/api/roblox-auth?mode=roles&id=77',headers450);assert.deepEqual(roles450.body.items,[{name:'Member',rank:1,memberCount:10,description:null}]);
+assert.equal((await invoke441(authAPI,'/api/roblox-auth?mode=roles&id=77',{cookie:cookie441})).code,403);
+const mismatch450=await invoke441(details,'/api/details?kind=player&id=99999&section=badges',headers450);assert.equal(mismatch450.body.status,'restricted');assert.equal(mismatch450.body.items,null);
+assert.equal(conn450.grantedUniverses({resource_infos:[{resources:{universe:{ids:['U','*','123']}}}]}).join(','),'123');
+console.log('Roblox API Connection tests passed: PKCE, consent scopes, private account session, scoped inventory, resource authorization and rejection, aggregate analytics ticket isolation, events, community roles, profile ownership, no token exposure.');
 for(const [k,v] of Object.entries(prev441)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
 console.log('V4.4.1 passed: archive time-window evidence, keyword-free browsing, studio portfolios and creator verification, encrypted consent session, callback state protection, no shared badge cache, and authentication error handling.');

@@ -35,7 +35,7 @@ function Profile({kind,id,initialBadge=false}){
  const player=kind==='player';
  return <div className="profile-page"><p className="profile-back"><a href={'#'+base(kind)}>← Back to {player?'players':'groups'}</a></p>
  <section className="card profile-identity"><div className="profile-identity-main"><Pic src={p.icon} label={p.name}/><div><h1>{player?p.displayName||p.name:p.name}<Verified yes={p.verified}/></h1><p>{player?'@'+p.name:'Roblox community'}</p><small>ID {p.id}</small></div></div><a className="play" href={official(kind,p.id)} target="_blank" rel="noreferrer">View on Roblox ↗</a></section>
- <ProfileTools kind={kind} id={p.id} name={p.displayName||p.name}/>
+ <ProfileTools kind={kind} id={p.id} name={p.displayName||p.name}/><a className="section-link" href={player?"#connection":"#connection=community:"+p.id}>{player?"My connected Roblox inventory →":"Official community roles →"}</a>
  <ProfileTabs sections={player?playerSections:groupSections} value={tab} onChange={setTab}/>
  {tab==='overview'&&<><div className="cards profile-metrics">{player?<><Metric label="Connections" value={fmt(p.counts?.friends)}/><Metric label="Followers" value={fmt(p.counts?.followers)}/><Metric label="Following" value={fmt(p.counts?.followings)}/><Metric label="Joined" value={date(p.created)}/><Metric label="Groups returned" value={fmt(p.groups?.length)}/></>:<><Metric label="Members" value={fmt(p.members)}/><Metric label="Roles returned" value={fmt(p.roles?.length)}/><Metric label="Public entry" value={p.open==null?'Unavailable':p.open?'Allowed':'Restricted'}/></>}</div>
  {player&&p.banned===true&&<p className="warn">Roblox marks this account as banned.</p>}

@@ -1,6 +1,44 @@
-# BloxRank — API-only update
+# BloxRank — Roblox API Connection (4.5.0)
 
 Unofficial Roblox fan project. React/Vite, Vercel serverless functions. **Core browsing works without a database or keys. V4.3+ optionally uses the existing Supabase archive and protected Vercel collector; V4.4 adds no new secrets, migrations or schedules. Personal preferences and intelligence watchlists use local browser storage.**
+
+## Roblox API Connection — upgrade from V4.4.1 or V4.4.2
+
+**This is the complete 4.5.0 release, not a patch.** Upload only `BloxRank-Roblox-API-Connection.zip` to the root of your GitHub repository on main. Do not manually extract it or install V4.4.2 first when using the existing ZIP updater. The updater replaces all managed project files, runs tests and builds, then commits. Vercel deploys as usual. No new Supabase migration, cron, dependency or serverless function is required. The public site remains usable without OAuth configuration.
+
+### Configure from your phone
+
+1. In Roblox Creator Dashboard → OAuth 2.0 apps → BloxRank Analytics, retain the Analytics & Insights category (if Roblox offers it). Enable the available read-only scopes:
+   - `openid` and `profile` (the scope reference may label these `openid:read`, `profile:read`; OAuth uses `openid profile`).
+   - `user.inventory-item:read` — the existing inventory permission.
+   - `universe:read`, `universe.analytics:read`, `universe.event:read` — experience selection, official creator metrics and events.
+   - `group:read` — community role access.
+   Save changes, retaining the exact redirect URI `https://bloxrank-gamma.vercel.app/api/roblox-auth` (replace the domain only if your production hostname differs). Roblox can restrict scopes by app category and approval; do not request scopes the app cannot register. The narrower Player, Creator, and Community connections are available if full consent is not possible. All three toolsets include the account identity and inventory permission.
+2. After the ZIP deploys, open your production site at `/session-key.html` if you need a new session key. It generates a cryptographically random 64-character hex value locally, without sending it anywhere. Existing valid session keys can be reused.
+3. In Vercel → BloxRank → Environment Variables → Production, ensure:
+   | Variable | Value |
+   | --- | --- |
+   | BLOXRANK_ROBLOX_CLIENT_ID | Your OAuth application's client ID |
+   | BLOXRANK_ROBLOX_CLIENT_SECRET | Your OAuth client secret |
+   | BLOXRANK_ROBLOX_REDIRECT_URI | Exact HTTPS callback above |
+   | BLOXRANK_ROBLOX_SESSION_KEY | Your existing or newly generated 64-character hex key |
+   Save these server-side values (mark secrets sensitive), then redeploy if changed. Do not put secrets into GitHub, VITE_ variables, screenshots, chat or a URL.
+4. Open **My Space → Roblox API Connection** (or `/#connection`), select a connection, and authorize in Roblox. For creator tools, select experiences you are permitted to manage in Roblox's authorization interface. Inspect badges/passes/assets, load a creator metric and check its result if pending, view events and roles, then disconnect.
+5. Review the included `/privacy.html` and `/terms.html` draft pages for actual operator details, data practices, contact and applicable requirements before using them in the app registration. Once the full OAuth flow works, record the requested demo and submit for public review. Unpublished applications can be tested by up to ten authorizing users; public authorization requires Roblox approval.
+
+### Connection functionality and source boundaries
+
+- Account identity from Roblox OAuth userinfo. Authorized inventory has eight records per page, badges, game passes, assets, collectible filters, exact item-ID ownership lookup, optional public names/icons and added dates. Existing profile badge sections require a verified matching connected Roblox identity; scoped IDs are never guessed to represent public profiles.
+- Creator intelligence shows up to 50 explicitly granted universes. Official aggregate daily active users, average session length, average daily-user playtime, day-1 and day-7 retention, 7/30/90 completed UTC days, coverage counts, daily values and CSV export. An asynchronous Roblox metric request provides a session-bound ticket and user-triggered result check. No polling loop or invented values. Official experience details and recent/upcoming events are read on demand. Publicly available game metadata links to existing BloxRank game intelligence, watchlists and four-game comparison.
+- Community roles are read on demand for an entered group ID; Roblox enforces access. Existing public community profiles still work. No membership changes or member monitoring.
+- Consent uses authorization code + PKCE and state; encrypted, Secure, HttpOnly, short-lived (maximum 15 minutes) per-browser session; no refresh tokens or persistent private data. Private endpoints have no-store caching; no private account records, grants, events or creator metrics are added to public scores, the archive or shared caches. Disconnect clears the local session; revoke app access in Roblox settings.
+- Public analytics, archive, collector and all ten intelligence tools remain intact. OAuth is not a universal Roblox-wide access key. It cannot unlock arbitrary players' private inventory, friend lists, account balances, or every game's private creator metrics. Missing, restricted and rate-limited data remain explicit. No scraping of protected data, mutation scopes, background account tracking, or bypassing access restrictions. 
+- Official references: https://create.roblox.com/docs/cloud/reference/scopes ; https://create.roblox.com/docs/cloud/auth/oauth2-develop ; https://create.roblox.com/docs/cloud/guides/inventory ; https://create.roblox.com/docs/cloud/analytics-query .
+- Checks: full Node mock suite, production Vite build, Chromium mobile consent/inventory/creator/community flow with mocked upstream data. The live OAuth handshake, Roblox approval and actual account-specific metrics require the owner's deployed production configuration and user authorization.
+
+## Previous version documentation
+
+The instructions below document historical releases; follow the upgrade instructions above for this release.
 
 ## Deploy to your existing GitHub / Vercel project
 
@@ -176,9 +214,16 @@ Upload the complete `BloxRank-v4.4.1.zip` via the existing GitHub ZIP updater. N
 
 ### Optional Roblox badge authorization (only needed for the earned-badges section)
 
-1. Register a confidential OAuth 2.0 application in Roblox Creator Dashboard. Request the read-only `badge:read` scope, subject to Roblox making it available and approving the application. Register the exact production callback URL, e.g. `https://bloxrank-gamma.vercel.app/api/roblox-auth`. See https://create.roblox.com/docs/cloud/auth/oauth2-overview and https://create.roblox.com/docs/cloud/auth/oauth2-develop .
+1. Register a confidential OAuth 2.0 application in Roblox Creator Dashboard. Request the read-only `user.inventory-item:read` scope, subject to Roblox making it available and approving the application. Register the exact production callback URL, e.g. `https://bloxrank-gamma.vercel.app/api/roblox-auth`. See https://create.roblox.com/docs/cloud/auth/oauth2-overview and https://create.roblox.com/docs/cloud/auth/oauth2-develop .
 2. Add these **server-side** values in Vercel → BloxRank project → Environment Variables (Production): `BLOXRANK_ROBLOX_CLIENT_ID` (Roblox OAuth app ID); `BLOXRANK_ROBLOX_CLIENT_SECRET` (app secret); `BLOXRANK_ROBLOX_REDIRECT_URI` (the registered HTTPS callback); `BLOXRANK_ROBLOX_SESSION_KEY` (cryptographically random 32 bytes represented by 64 hex characters, generated securely, not the cron secret). Keep these secrets out of GitHub, screenshots, messages and client-side VITE variables.
 3. Redeploy the production site after adding values. Open a player profile → Activity & history → Experience badges → Connect Roblox account. Sign in and explicitly authorize on Roblox. Only the badge information the visitor's authorized account can access is requested; no account token is shared between users. The short-lived encrypted HttpOnly session expires within 15 minutes and can be disconnected. Private inventory and other denied data remain restricted. If Roblox does not grant the scope, the section cannot be enabled with this method.
 4. The OAuth registration and live authorization require the owner's credentials/configuration and were not tested against an actual signed-in Roblox account. Unit tests cover token encryption, state validation, scope, response sanitization and denied access. No Roblox credentials are included in the ZIP.
 
 Development checks: `npm test` and `npm run build`.
+
+
+## V4.4.2 — Roblox Open Cloud badge authorization compatibility
+
+The OAuth application must request **user.inventory-item:read**, not badge:read. BloxRank uses the official Open Cloud List Inventory Items endpoint with filter badges=true, an eight-badge page and opaque nextPageToken pagination. Only matching badge receipts for the requested profile are displayed. Other inventory types and internal receipt paths are discarded. Real award dates (addTime) and public badge names/icons are displayed when available. Public metadata enrichment is bounded and cached, and never receives the visitor's token. Authenticated inventory responses are never shared or cached; the permission may not apply to another player's private inventory, and only Roblox-authorized data is shown. Older V4.4.1 cookies are intentionally invalidated, so connect again. No other Roblox scopes are needed for this feature. Set the same four Vercel variables listed above. The private Roblox app can be tested before submitting for public approval. Full production OAuth verification requires the owner's actual app and user consent. References: https://create.roblox.com/docs/cloud/guides/inventory and https://create.roblox.com/docs/cloud/reference/scopes .
+
+For mobile setup, open your own production site at /session-key.html after deploying V4.4.2. This static page generates a 64-character hexadecimal session key in the browser using Web Crypto. It makes no network requests and does not persist the key. Copy it directly into the sensitive server-side Vercel variable. Do not rotate an existing key unless you intend to invalidate active authorization sessions.
