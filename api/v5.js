@@ -1,6 +1,7 @@
 import {archiveConfig,archiveRPC} from '../lib/archive-db.js';
 import {authConfig,readSession} from '../lib/roblox-auth.js';
-import {parseIds,ownerKey,market,gameEvidence,passes,avatars,workspaceData,assistantEvidence,aiConfig,generateAnswer,dataAnswer} from '../lib/v5-server.js';
+import {parseIds,ownerKey,market,gameEvidence,passes,avatars,workspaceData,assistantEvidence,dataAnswer} from '../lib/v5-server.js';
+import {aiConfig,aiStatus,answerWithAI} from '../lib/v5-ai.js';
 import {cacheResponse} from '../lib/providers.js';
 const error=(res,status,message)=>res.status(status).json({error:message});
 const body=req=>{let b;try{b=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{throw Object.assign(Error('Invalid JSON.'),{status:400});}if(!b||typeof b!=='object'||Array.isArray(b)||JSON.stringify(b).length>36000)throw Object.assign(Error('Invalid request body.'),{status:400});return b;};
@@ -11,7 +12,10 @@ export default async function handler(req,res){
  const horizon=Number(q.get('horizon')||1);
  if(![1,3,7].includes(horizon))return error(res,400,'Invalid forecast horizon.');
  try{
-  if(mode==='config'&&method==='GET')return res.status(200).json({generativeConfigured:!!ai&&!!c,connected:!!owner,cloudConfigured:!!c,authConfigured:!!auth,aiProvider:ai?'Groq':null,aiDailyLimit:ai?.limit??null});
+  if(mode==='config'&&method==='GET'){
+   const usage=await aiStatus(c,ai,owner);
+   return res.status(200).json({generativeConfigured:!!ai&&!!c,connected:!!owner,cloudConfigured:!!c,authConfigured:!!auth,aiProvider:ai?'Cloudflare':null,aiBudget:ai?.budget??null,aiQuotaReady:!!usage,aiUsage:usage});
+  }
   if(mode==='workspace'){
    if(!owner)return error(res,401,'Connect your Roblox account first.');
    if(!c)return error(res,503,'Workspace database is not configured.');
@@ -25,12 +29,11 @@ export default async function handler(req,res){
    const b=body(req),question=typeof b.question==='string'?b.question.trim():'',ids=parseIds(Array.isArray(b.ids)?b.ids.join(','):''),h=Number(b.horizon||1);
    if(!question||question.length>400||![1,3,7].includes(h))return error(res,400,'Enter a question of up to 400 characters.');
    if(b.generative===true&&(!owner||!sameOrigin(req,auth)||!ai||!c))return error(res,403,'Generative AI requires an authorized Roblox connection and owner-configured AI API key. Data assistant remains available.');
-   // Claim quota before any model request; fail closed if migration or quota is unavailable.
-   let quota=null;if(b.generative===true){quota=await archiveRPC(c,'br50_ai_claim',{p_owner:owner,p_daily:ai.limit});if(!quota?.allowed)return error(res,429,'Daily AI quota reached. Use the free data assistant or try tomorrow.');}
-   const evidence=await assistantEvidence(question,ids,h,{provider:b.generative!==true});const data=dataAnswer(question,evidence);
-   if(b.generative!==true)return res.status(200).json({...data,evidence,engine:'Evidence-based data assistant'});
-   try{const answer=await generateAnswer(question,evidence,ai,Array.isArray(b.context)?b.context.filter(x=>typeof x==='string').slice(-3):[]);return res.status(200).json({answer,evidence,references:data.references,engine:'Generative AI',model:ai.model,provider:'Groq',remaining:quota.remaining});}
-   catch(e){return res.status(200).json({...data,evidence,engine:'Evidence-based data assistant',notice:e.status===429?'Groq free-tier rate limit reached. Showing the data assistant; try again later.':[401,403].includes(e.status)?'Groq rejected the configured key or access. Showing the data assistant.':'Groq is temporarily unavailable. Showing the deterministic evidence report instead.',remaining:quota.remaining});}
+   if(b.generative!==true){const evidence=await assistantEvidence(question,ids,h,{provider:true});return res.status(200).json({...dataAnswer(question,evidence),evidence,engine:'Evidence-based data assistant'});}
+   const preference=b.model??'auto';if(!['auto','fast','deep'].includes(preference))return error(res,400,'Invalid AI mode.');
+   const context=Array.isArray(b.context)?b.context.filter(x=>typeof x==='string').slice(-1).map(x=>x.slice(0,180)):[];
+   const result=await answerWithAI({question,ids,h,preference,context,owner,c,ai,loadEvidence:()=>assistantEvidence(question,ids,h,{provider:false}),dataAnswer});
+   return res.status(200).json(result);
   }
   if(method!=='GET')return error(res,405,'Method not supported.');
   const ids=parseIds(q.get('ids'));
