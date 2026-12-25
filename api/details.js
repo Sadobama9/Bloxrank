@@ -1,4 +1,5 @@
 import {cached,json,validId,cacheResponse} from '../lib/providers.js';
+import {authConfig,readSession} from '../lib/roblox-auth.js';
 const lists={player:{history:['users','/v1/users/:id/username-history'],badges:['badges','/v1/users/:id/badges'],collectibles:['inventory','/v1/users/:id/assets/collectibles'],favorites:['games','/v2/users/:id/favorite/games'],friends:['friends','/v1/users/:id/friends'],followers:['friends','/v1/users/:id/followers'],following:['friends','/v1/users/:id/followings'],presence:['presence','/v1/presence/users'],outfits:['avatar','/v2/avatar/users/:id/outfits'],avatar:['avatar','/v4/avatar/users/:id'],inventory:['inventory','/v2/users/:id/inventory/:assetType'],marketplace:['catalog','/v1/search/items/details']},group:{members:['groups','/v1/groups/:id/users'],allies:['groups','/v1/groups/:id/relationships/allies'],enemies:['groups','/v1/groups/:id/relationships/enemies'],wall:['groups','/v2/groups/:id/wall/posts'],forums:['groups','/v1/groups/:id/forums'],announcements:['groups','/v1/groups/:id/announcements'],history:['groups','/v1/groups/:id/name-history'],info:['groups','/v1/groups/:id'],marketplace:['catalog','/v1/search/items/details'],social:['groups','/v1/groups/:id/social-links']},game:{badges:['badges','/v1/universes/:id/badges'],passes:['apis','/game-passes/v1/universes/:id/game-passes'],info:['games','/v1/games'],votes:['games','/v1/games/votes'],media:['games','/v1/games/:id/media'],recommendations:['games','/v1/games/recommendations/game/:id']}};
 const known={player:{friends:'Roblox requires authentication to view friends lists (since November 2, 2026).',followers:'Roblox requires authentication to view follower lists.',following:'Roblox requires authentication to view following lists.',presence:'Roblox requires authentication for presence data. BloxRank does not track player location or online status.'},group:{wall:'Community walls were retired. Use community forums on Roblox.',forums:'Community forums require an eligible logged-in Roblox account.',social:'Social links are restricted by Roblox account eligibility. View the community on Roblox.'}};
 const assetTypes=new Set(['2','8','11','12','17','18','19','41','42','43','44','45','46','47','64','65','66','67','68','69','70','71','72','73','74','75','76','77','78','79']);
@@ -20,6 +21,7 @@ export default async function handler(req,res){
  const relationship=k==='group'&&['allies','enemies'].includes(section);
  if(!spec||!validId(id)||cursor.length>1024||(relationship&&cursor&&!/^\d{1,8}$/.test(cursor))||(section==='inventory'&&!assetTypes.has(assetType))||(role&&(!validId(role)||k!=='group'||section!=='members'))||req.method&&req.method!=='GET')return res.status(400).json({error:'Invalid details request'});
  const official=k==='player'?`https://www.roblox.com/users/${id}/profile`:k==='group'?`https://www.roblox.com/communities/${id}`:null;
+ const playerBadges=k==='player'&&section==='badges',config=playerBadges?authConfig():null,session=playerBadges?readSession(req,config):null;
  const restricted=Object.hasOwn(known,k)&&Object.hasOwn(known[k],section)?known[k][section]:null;
  const unavailable=(status,error,retryable=false)=>{res.setHeader('Cache-Control','no-store');return res.status(200).json({items:null,status,error,retryable,official});};
  if(restricted)return unavailable(section==='wall'?'retired':'restricted',restricted);
@@ -36,7 +38,11 @@ export default async function handler(req,res){
  else if(k==='player'&&section==='avatar')url.searchParams.set('selectionTypes','AvatarModel');
  else if(!['info','media','recommendations'].includes(section)){url.searchParams.set('limit','25');url.searchParams.set('sortOrder','Desc');if(cursor)url.searchParams.set('cursor',cursor);}
  try{
-  const b=await read(url);
+  let b;
+  if(session){
+   const r=await fetch(url.href,{headers:{Accept:'application/json',Authorization:'Bearer '+session.token},redirect:'error',signal:AbortSignal.timeout(8000)});
+   if(!r.ok)throw Object.assign(Error('Roblox badge request denied'),{status:r.status});b=await r.json();
+  }else b=await read(url);
   let items=unpack(b,k,section);
   if(section==='marketplace')items=items.filter(x=>Number(x.creatorTargetId)===Number(id)&&x.creatorType===(k==='player'?'User':'Group'));
   items=items.slice(0,100).map(x=>publicOnly(x));
@@ -52,7 +58,7 @@ export default async function handler(req,res){
    await Promise.all([batch(path,param,ids,'item:'),batch('bundles/thumbnails','bundleIds',bundles,'bundle:')]);
   }
   const next=relationship?(Number.isSafeInteger(b.nextRowIndex)&&b.nextRowIndex>Number(cursor||0)&&b.nextRowIndex<Number(b.totalGroupCount)?String(b.nextRowIndex):null):[b.nextPageCursor,b.nextPageToken,b.paginationToken,b.nextPaginationKey].find(v=>typeof v==='string'&&v&&v!==cursor&&v.length<=1024)||null;
-  cacheResponse(res,120);return res.status(200).json({items,nextCursor:next,preview,images,source:'Roblox',retrievedAt:new Date().toISOString()});
+  if(playerBadges)res.setHeader('Cache-Control','private, no-store, max-age=0');else cacheResponse(res,120);return res.status(200).json({items,nextCursor:next,preview,images,source:session?'Roblox · authorized session':'Roblox',authorized:!!session,retrievedAt:new Date().toISOString()});
  }
- catch(e){if([401,403].includes(e.status))return unavailable('restricted','Restricted or authentication required for this Roblox data.');if(e.status===404||e.status===410)return unavailable('unavailable','Roblox does not expose this endpoint or record.');if(e.status===400)return unavailable('unavailable','Roblox rejected this data request.');return unavailable(e.status===429?'rate_limited':'temporary',e.status===429?'Roblox rate limit reached. Try again later.':'Provider temporarily unavailable. Try again later.',true);}
+ catch(e){if(playerBadges&&[401,403].includes(e.status)){res.setHeader('Cache-Control','private, no-store, max-age=0');return res.status(200).json({items:null,status:session&&e.status===403?'restricted':'auth_required',error:session&&e.status===403?'Roblox does not grant your signed-in account permission to view these badges.':config?'Roblox requires an authorized session to view earned badges. Connect your Roblox account to view what its privacy settings permit.':'Roblox now requires authenticated badge access. The BloxRank owner must configure Roblox OAuth before this section can work.',authAvailable:!!config,authUrl:config?'/api/roblox-auth?mode=start&id='+id:null,authorized:!!session,official,retryable:false});}if([401,403].includes(e.status))return unavailable('restricted','Restricted or authentication required for this Roblox data.');if(e.status===404||e.status===410)return unavailable('unavailable','Roblox does not expose this endpoint or record.');if(e.status===400)return unavailable('unavailable','Roblox rejected this data request.');return unavailable(e.status===429?'rate_limited':'temporary',e.status===429?'Roblox rate limit reached. Try again later.':'Provider temporarily unavailable. Try again later.',true);}
 }

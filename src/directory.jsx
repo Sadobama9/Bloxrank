@@ -29,8 +29,8 @@ function CommunityRoles({p}){
 }
 const playerSections={overview:'Overview',games:'Experiences',groups:'Communities',avatar:'Avatar & items',activity:'Activity & history'};
 const groupSections={overview:'Overview',games:'Experiences',members:'Members & roles',store:'Store',activity:'Activity & history'};
-function Profile({kind,id}){
- const s=useLookup(api(kind,'profile',{id})),p=s.data,[tab,setTab]=useState('overview');
+function Profile({kind,id,initialBadge=false}){
+ const s=useLookup(api(kind,'profile',{id})),p=s.data,[tab,setTab]=useState(initialBadge?'activity':'overview');
  if(!p)return <Status s={s}/>;
  const player=kind==='player';
  return <div className="profile-page"><p className="profile-back"><a href={'#'+base(kind)}>← Back to {player?'players':'groups'}</a></p>
@@ -40,7 +40,7 @@ function Profile({kind,id}){
  {tab==='overview'&&<><div className="cards profile-metrics">{player?<><Metric label="Connections" value={fmt(p.counts?.friends)}/><Metric label="Followers" value={fmt(p.counts?.followers)}/><Metric label="Following" value={fmt(p.counts?.followings)}/><Metric label="Joined" value={date(p.created)}/><Metric label="Groups returned" value={fmt(p.groups?.length)}/></>:<><Metric label="Members" value={fmt(p.members)}/><Metric label="Roles returned" value={fmt(p.roles?.length)}/><Metric label="Public entry" value={p.open==null?'Unavailable':p.open?'Allowed':'Restricted'}/></>}</div>
  {player&&p.banned===true&&<p className="warn">Roblox marks this account as banned.</p>}
  {!player&&<section className="card profile-about"><h2>Owner</h2>{p.owner?.id?<a href={route('player',p.owner.id)}>{p.owner.displayName||p.owner.name||p.owner.id}</a>:'Unavailable'}</section>}
- <section className="card profile-about"><h2>About</h2><p className="desc">{p.description||'No public description returned.'}</p></section>
+ <section className="card profile-about"><h2>About</h2><p className="desc">{p.description===null?'Description unavailable':p.description||'No description set.'}</p></section>
  {!player&&p.shout&&<section className="card profile-about"><h2>Community shout</h2><p className="desc">{p.shout.body||'No public shout text'}</p><small>{p.shout.poster?.id?<a href={route('player',p.shout.poster.id)}>{p.shout.poster.displayName||p.shout.poster.name}</a>:null}{p.shout.updated?' · '+date(p.shout.updated):''}</small></section>}
  {player&&Object.values(p.countsErrors||{}).some(Boolean)&&<p><small>Some profile counts are restricted or temporarily unavailable.</small></p>}
  <div className="profile-quicklinks">{Object.entries(player?playerSections:groupSections).filter(([k])=>k!=='overview').map(([k,label])=><button key={k} onClick={()=>setTab(k)}>{label} →</button>)}</div></>}
@@ -49,15 +49,15 @@ function Profile({kind,id}){
  {tab==='avatar'&&<Details key="avatar" kind={kind} id={p.id} title="Avatar & inventory" initial="avatar" only={['avatar','outfits','inventory','collectibles','marketplace']}/>}
  {tab==='members'&&<><CommunityRoles p={p}/><Details kind={kind} id={p.id} roles={p.roles} title="Browse members" only={['members']}/></>}
  {tab==='store'&&<Details kind={kind} id={p.id} title="Published marketplace items" only={['marketplace']}/>}
- {tab==='activity'&&<Details kind={kind} id={p.id} roles={p.roles} title="Public activity & history" initial="history" only={player?['history','badges','favorites','friends','followers','following','presence']:['history','info','announcements','allies','enemies','social','forums']}/>}
+ {tab==='activity'&&<Details kind={kind} id={p.id} roles={p.roles} title="Public activity & history" initial={initialBadge?'badges':'history'} only={player?['history','badges','favorites','friends','followers','following','presence']:['history','info','announcements','allies','enemies','social','forums']}/>}
  <details className="profile-source"><summary>Data availability</summary><p>Public Roblox data retrieved {new Date(p.retrievedAt).toLocaleString()}. Missing values are not estimated. Some sections depend on Roblox privacy settings and account eligibility. No private data is accessed.</p></details></div>
 }
 function SearchResults({kind,q}){const pager=usePager(),s=useLookup(api(kind,'search',{q,cursor:pager.cursor}));return <><Status s={s}/>{s.data&&<><h2>Results for “{q}”</h2>{s.data.total!=null&&<small>{fmt(s.data.total)} reported matches</small>}{!s.data.items.length?<section className="card"><p>No matches found. Try a different name or an exact ID.</p></section>:<div className="directory-list">{s.data.items.map(p=><a className="directory-item" key={p.id} href={route(kind,p.id)}><Pic src={p.icon}/><div><b>{p.displayName||p.name}<Verified yes={p.verified}/></b><small>{kind==='player'?'@'+p.name:`${fmt(p.members)} members`} · ID {p.id}</small></div><span aria-hidden="true">→</span></a>)}</div>}<PageButtons pager={pager} next={s.data.nextCursor}/></>}</>;}
 function decode(param){try{return param?.startsWith('q:')?decodeURIComponent(param.slice(2)):'';}catch{return '';}}
 export default function Directory({kind,param}){
- const q=decode(param),id=validId(param)?param:null,[input,setInput]=useState(q),[err,setErr]=useState('');
+ const q=decode(param),badge=kind==='player'&&/^\d{1,16}:badges$/.test(param||''),id=validId(badge?param.split(':')[0]:param)?(badge?param.split(':')[0]:param):null,[input,setInput]=useState(q),[err,setErr]=useState('');
  const label=kind==='player'?'Players':'Groups';useEffect(()=>{setInput(q);setErr('');},[q,id]);
  function submit(e){e.preventDefault();const v=input.trim(),r=directRoute(v);setErr('');if(validId(v)){location.hash=route(kind,v);return;}if(r?.startsWith(base(kind)+'=')){location.hash=r;return;}if(v.length<2||v.length>50||v.includes('://')){setErr('Enter a name, numeric ID, or matching Roblox profile URL.');return;}location.hash=base(kind)+'=q:'+encodeURIComponent(v);}
- if(id)return <Profile key={`${kind}-${id}`} kind={kind} id={id}/>;
+ if(id)return <Profile key={`${kind}-${id}-${badge}`} kind={kind} id={id} initialBadge={badge}/>;
  return <><header className="page-heading"><h1>Roblox {label}</h1><p>{kind==='player'?'Search public accounts by username, display name or ID.':'Find Roblox communities by name or ID.'}</p></header><form className="directory-search" onSubmit={submit}><input type="search" value={input} onChange={e=>setInput(e.target.value)} placeholder={kind==='player'?'Username, ID or profile URL':'Group name, ID or community URL'} aria-label={`Search ${label}`}/><button type="submit">Search</button></form>{err&&<p role="alert">{err}</p>}{param&&!q&&<p className="warn">Enter a valid Roblox ID or name.</p>}{q.length>=2&&q.length<=50?<SearchResults key={q} kind={kind} q={q}/>:<section className="card"><h3>Find a {kind==='player'?'player':'community'}</h3><p>Paste the Roblox link or enter the name. Open a result to browse its public profile information, experiences and more.</p></section>}</>;
 }

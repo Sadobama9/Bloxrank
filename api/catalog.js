@@ -3,6 +3,7 @@ import {cached,json,roliRows,validId,cacheResponse} from '../lib/providers.js';
 import {searchExperiences} from '../lib/experience-search.js';
 import {gameIndex,indexedRows,searchProvider,mergeSearch,providerDetail} from '../lib/discovery-sources.js';
 import {randomInt} from 'node:crypto';
+import {archivePage} from '../lib/archive-signals.js';
 const ROB='https://games.roblox.com/v1/games';
 const norm=g=>({id:g.id,placeId:g.rootPlaceId,name:g.name,creator:g.creator?.name||'Unknown',creatorId:g.creator?.id??null,creatorType:g.creator?.type??null,playing:g.playing,visits:g.visits,favorites:g.favoritedCount,rating:null,genre:g.genre_l1||g.genre,description:g.description,created:g.created,updated:g.updated,maxPlayers:g.maxPlayers});
 async function catalog(){return cached('rolimons',600000,async()=>{const rows=roliRows(await json('https://api.rolimons.com/games/v1/gamelist'));if(!rows.length)throw new Error('Empty catalog');return rows;});}
@@ -34,6 +35,19 @@ async function details(id,place){
  if(gaps.length){const old=await providerDetail(resolved,null).catch(()=>null);if(old&&old.placeId===game.placeId){game.fallbackFields=[];for(const k of gaps)if(old[k]!=null){game[k]=old[k];game.fallbackFields.push(k);}}}
  return {game:{...game,metadataSource:'Roblox'},source:game.fallbackFields?.length?'Roblox + DevStack fallback':'Roblox'};
 }
+// Resolve a small number of public place-only search matches. Never guess universe IDs.
+async function resolvePlaceMatches(games){
+ const rows=[...games],started=Date.now();
+ let attempts=0;
+ for(let i=0;i<rows.length&&attempts<5&&Date.now()-started<5000;i++){
+  const g=rows[i];if(validId(g.id)||!validId(g.placeId))continue;attempts++;
+  try{
+   const url='https://apis.roblox.com/universes/v1/places/'+g.placeId+'/universe';
+   const r=await cached(url,600000,async()=>{const v=await fetch(url,{headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(2500)});if(!v.ok)throw Object.assign(Error('Place lookup unavailable'),{status:v.status});return v.json();});if(validId(r.universeId))rows[i]={...g,id:Number(r.universeId)};
+  }catch(e){if([401,403,429].includes(e.status))break;}
+ }
+ return mergeSearch(rows,[]);
+}
 function pageRows(rows,search,sort,page){const filtered=rows.filter(g=>!search||g.name.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='unlisted'?Number(b.indexOnly)-Number(a.indexOnly)||a.placeId-b.placeId:(b.playing??-1)-(a.playing??-1)||a.placeId-b.placeId);const start=(page-1)*30;return {games:filtered.slice(start,start+30),done:start+30>=filtered.length,coverage:rows.length,matched:filtered.length};}
 export default async function handler(req,res){
  const p=new URL(req.url,'http://x').searchParams,id=p.get('id'),place=p.get('place'),mode=p.get('mode')||'catalog',cursor=p.get('cursor')||'',search=(p.get('search')||'').trim();
@@ -61,13 +75,14 @@ export default async function handler(req,res){
      const d=await searchExperiences(search,cursor.startsWith('r:')?cursor.slice(2):'');
      let extra=[],partial=false;
      if(mode==='expanded'&&!cursor)try{extra=await searchProvider(search);}catch{partial=true;}
-     const games=mergeSearch(d.games,extra),added=games.length-d.games.length;
+     const archived=mode==='expanded'&&!cursor?await archivePage(1,search,'playing').catch(()=>({games:[]})):{games:[]};
+     const games=mergeSearch(d.games,mergeSearch(extra,archived.games)),added=games.length-d.games.length;
      cacheResponse(res,120);
      return res.status(200).json({games,done:!d.nextToken,nextCursor:d.nextToken?'r:'+d.nextToken:null,source:mode==='expanded'?'Roblox + DevStack search':'Roblox experience search',scope:'roblox',supplemented:Math.max(0,added),notice:partial?'DevStack supplemental search unavailable; showing Roblox results.':null,coverage:null,retrievedAt:new Date().toISOString()});
     }catch(e){if(cursor)return res.status(502).json({error:'Roblox search page temporarily unavailable. Retry to continue.'});}
    }
    const {rows,source}=await tracked(),page=cursor?Number(cursor.slice(2)):1,d=pageRows(rows,search,'playing',page);
-   if(mode==='expanded'&&!cursor){try{const extra=await searchProvider(search);const merged=mergeSearch(d.games,extra);if(merged.length>d.games.length){d.games=merged;d.matched=null;}}catch{}}
+   if(mode==='expanded'){if(!cursor){const [extra,archived]=await Promise.all([searchProvider(search).catch(()=>[]),archivePage(1,search,'playing').catch(()=>({games:[]}))]);const merged=mergeSearch([...extra,...archived.games],d.games);if(merged.length>d.games.length)d.matched=null;d.games=merged;}d.games=await resolvePlaceMatches(d.games);}
    cacheResponse(res,60);return res.status(200).json({...d,source,scope:'fallback',nextCursor:d.done||page>=10000?null:'t:'+(page+1),notice:'Roblox search is unavailable. Showing matching tracked-source games; retry Roblox search for wider coverage.',retrievedAt:new Date().toISOString()});
   }
   const {rows,source}=await tracked();

@@ -2,10 +2,17 @@ import {dev,array,normDev,validId,cacheResponse} from '../lib/providers.js';
 import {normalizeChanges} from '../lib/discovery-sources.js';
 import {scanGames} from '../lib/scan.js';
 import {normalizeEngagement} from '../lib/analytics.js';
+import {archivedGrowth} from '../lib/archive-signals.js';
+import {exploreIntelligence,exploreViews} from '../lib/explore-intelligence.js';
 export default async function handler(req,res){
  const q=new URL(req.url,'http://x').searchParams,mode=q.get('mode'),id=q.get('id'),list=q.get('list')||'rising',range=q.get('range')||'24h';
  res.setHeader('Cache-Control','no-store');
  if(req.method&&req.method!=='GET')return res.status(405).json({error:'GET only'});
+ if(mode==='explore'){
+  const view=q.get('view')||'all',page=Number(q.get('page')||1);
+  if(!exploreViews.includes(view)||!Number.isInteger(page)||page<1||page>667)return res.status(400).json({error:'Invalid discovery view or page'});
+  try{const data=await exploreIntelligence(view,page);cacheResponse(res,data.partial?60:180);return res.status(200).json({...data,source:'Verified Roblox metadata, DevStack charts and BloxRank archive',retrievedAt:new Date().toISOString()});}catch{return res.status(502).json({error:'Discovery temporarily unavailable. Retry to continue.'});}
+ }
  if(mode==='scan'){
   const raw=(q.get('ids')||'').split(',');
   if(!raw.length||raw.length>50||!raw.every(validId))return res.status(400).json({error:'Supply up to 50 valid universe IDs'});
@@ -31,9 +38,18 @@ export default async function handler(req,res){
    }
    data={rows,list,range};
   }else if(mode==='game'){
-   const body=await dev(`/game/${id}?type=universe`),raw=body.game??body.data?.game??body.data??body,game=normDev(raw);
-   if(game.id!==Number(id))throw Error('Mismatched game response');
-   data={game,tracking:{requested:true,trackedSince:Number.isFinite(raw.trackedSince)&&raw.trackedSince>1e9&&raw.trackedSince*1000<=Date.now()+300000?raw.trackedSince*1000:null}};
+   let game=null,trackedSince=null,historyError=null;
+   try{
+    const body=await dev(`/game/${id}?type=universe`),raw=body.game??body.data?.game??body.data??body;
+    game=normDev(raw);if(game.id!==Number(id))throw Error('Mismatched game response');
+    trackedSince=Number.isFinite(raw.trackedSince)&&raw.trackedSince>1e9&&raw.trackedSince*1000<=Date.now()+300000?raw.trackedSince*1000:null;
+   }catch(e){game=null;historyError=e;}
+   if(!Number.isFinite(game?.change24h)||game.change24h< -100){
+    const a=(await archivedGrowth([Number(id)]).catch(()=>new Map())).get(Number(id));
+    if(a)game={...game,id:Number(id),change24h:a.change24h,growthSource:'BloxRank archive · observed 24h comparison',archiveWindow:{from:a.from,to:a.to}};
+   }
+   if(!game&&historyError&&historyError.status!==404)throw historyError;
+   data={game,tracking:{requested:!historyError,trackedSince}};
   }else if(mode==='changes'){data={changes:normalizeChanges(await dev(`/game/${id}/changes`),id)};
   }else{
    const body=await dev(`/compare?ids=${id}`);data={engagement:normalizeEngagement(body,id)};
