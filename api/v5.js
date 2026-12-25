@@ -11,7 +11,7 @@ export default async function handler(req,res){
  const horizon=Number(q.get('horizon')||1);
  if(![1,3,7].includes(horizon))return error(res,400,'Invalid forecast horizon.');
  try{
-  if(mode==='config'&&method==='GET')return res.status(200).json({generativeConfigured:!!ai&&!!c,connected:!!owner,cloudConfigured:!!c,authConfigured:!!auth});
+  if(mode==='config'&&method==='GET')return res.status(200).json({generativeConfigured:!!ai&&!!c,connected:!!owner,cloudConfigured:!!c,authConfigured:!!auth,aiProvider:ai?'Groq':null,aiDailyLimit:ai?.limit??null});
   if(mode==='workspace'){
    if(!owner)return error(res,401,'Connect your Roblox account first.');
    if(!c)return error(res,503,'Workspace database is not configured.');
@@ -25,12 +25,12 @@ export default async function handler(req,res){
    const b=body(req),question=typeof b.question==='string'?b.question.trim():'',ids=parseIds(Array.isArray(b.ids)?b.ids.join(','):''),h=Number(b.horizon||1);
    if(!question||question.length>400||![1,3,7].includes(h))return error(res,400,'Enter a question of up to 400 characters.');
    if(b.generative===true&&(!owner||!sameOrigin(req,auth)||!ai||!c))return error(res,403,'Generative AI requires an authorized Roblox connection and owner-configured AI API key. Data assistant remains available.');
-   // Claim quota before any paid request; fail closed if migration or quota is unavailable.
+   // Claim quota before any model request; fail closed if migration or quota is unavailable.
    let quota=null;if(b.generative===true){quota=await archiveRPC(c,'br50_ai_claim',{p_owner:owner,p_daily:ai.limit});if(!quota?.allowed)return error(res,429,'Daily AI quota reached. Use the free data assistant or try tomorrow.');}
    const evidence=await assistantEvidence(question,ids,h,{provider:b.generative!==true});const data=dataAnswer(question,evidence);
    if(b.generative!==true)return res.status(200).json({...data,evidence,engine:'Evidence-based data assistant'});
-   try{const answer=await generateAnswer(question,evidence,ai,Array.isArray(b.context)?b.context.filter(x=>typeof x==='string').slice(-3):[]);return res.status(200).json({answer,evidence,references:data.references,engine:'Generative AI',model:ai.model,remaining:quota.remaining});}
-   catch{return res.status(200).json({...data,evidence,engine:'Evidence-based data assistant',notice:'Generative AI request failed. Showing the deterministic evidence report instead.',remaining:quota.remaining});}
+   try{const answer=await generateAnswer(question,evidence,ai,Array.isArray(b.context)?b.context.filter(x=>typeof x==='string').slice(-3):[]);return res.status(200).json({answer,evidence,references:data.references,engine:'Generative AI',model:ai.model,provider:'Groq',remaining:quota.remaining});}
+   catch(e){return res.status(200).json({...data,evidence,engine:'Evidence-based data assistant',notice:e.status===429?'Groq free-tier rate limit reached. Showing the data assistant; try again later.':[401,403].includes(e.status)?'Groq rejected the configured key or access. Showing the data assistant.':'Groq is temporarily unavailable. Showing the deterministic evidence report instead.',remaining:quota.remaining});}
   }
   if(method!=='GET')return error(res,405,'Method not supported.');
   const ids=parseIds(q.get('ids'));
@@ -44,6 +44,12 @@ export default async function handler(req,res){
   res.setHeader('Vary','Accept-Encoding');cacheResponse(res,mode==='market'?120:300);return res.status(200).json(result);
  }catch(e){
   if(mode==='workspace'||mode==='assistant'&&(!e.status||e.status>=500))return error(res,503,'V5 service unavailable. Verify the V5 SQL migration and try again.');
+  if(mode==='avatar'){
+   if(e.status===429)return error(res,429,'Roblox Marketplace rate limit reached. Wait before retrying.');
+   if([401,403].includes(e.status))return error(res,403,'Roblox has restricted public Marketplace access for this request.');
+   if(e.status===400&&e.message==='Invalid Marketplace query.')return error(res,400,e.message);
+   return error(res,502,'Roblox Marketplace could not return this listing. Try refreshing or changing the category or sort.');
+  }
   if([400,401,403,429].includes(e.status))return error(res,e.status,e.status===400?e.message:'Roblox restricted or rate-limited this public request.');
   return error(res,502,'Public data temporarily unavailable. Try again later.');
  }

@@ -594,15 +594,30 @@ assert.match(V5.evidenceAnswer('Show breakouts',{games:[{name:'Test',playing:100
 assert.match(V5.evidenceAnswer('What revenue from passes?',{games:[],economy:[]}).answer,/cannot infer revenue/);
 assert.throws(()=>S5.parseIds('1,2,3,4,5'));assert.throws(()=>S5.parseIds('https://evil.test'));assert.throws(()=>S5.workspaceData({watch:[],rules:[],predictions:Array(31).fill({})}));
 assert.equal(S5.workspaceData({watch:[{id:42,name:'Safe'}],rules:[{id:42,key:'a',type:'players',threshold:0},{id:42,key:'b',type:'update',threshold:0}],predictions:[]}).rules.length,1);
-const key5='fake-api-key-with-length-12345';let called5=false;
-const answer5=await S5.generateAnswer('Question',{games:[]},{model:'gpt-4.1-mini',key:key5},[],async(url,opt)=>{
- assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(opt.headers.Authorization,'Bearer '+key5);assert.equal(opt.redirect,'error');const b=JSON.parse(opt.body);assert.equal(b.store,false);assert.equal(b.max_output_tokens,850);assert.ok(!b.tools);assert.ok(!b.input.includes(key5));called5=true;return Response.json({output:[{type:'message',content:[{type:'output_text',text:'Evidence report.'}]}]});
+const key5='gsk_fixture_key_with_length_12345';let called5=false;
+assert.equal(S5.aiConfig({OPENAI_API_KEY:key5}),null);
+assert.equal(S5.aiConfig({GROQ_API_KEY:key5}).model,'openai/gpt-oss-120b');
+assert.equal(S5.aiConfig({GROQ_API_KEY:key5,BLOXRANK_AI_DAILY_LIMIT:'31'}),null);
+assert.equal(S5.aiConfig({GROQ_API_KEY:key5,BLOXRANK_AI_DAILY_LIMIT:'10'}).limit,10);
+assert.deepEqual(V5.priceBands([{price:0},{price:null},{price:10},{price:50},{price:90}]),{count:3,entry:30,typical:50,premium:70});
+assert.deepEqual(V5.priceBands([{price:90}]),{count:1,entry:null,typical:90,premium:null});
+assert.equal(V5.avatarRows({data:[{id:1,itemType:2,priceStatus:'Free'},{id:2,itemType:1,priceStatus:'OffSale',price:0,lowestPrice:42}]})[1].price,42);
+assert.equal(V5.avatarRows({data:[{id:2,itemType:'Asset',priceStatus:'OffSale',price:0}]})[0].price,null);
+assert.throws(()=>V5.avatarRows({data:[{id:2,itemType:'Unrecognized'}]}));
+const aq5=(...args)=>new URL(S5.avatarQuery(...args).url);
+const c5=aq5('clothing','sales',3,'hat','cursor+/?');
+assert.equal(c5.pathname,'/v2/search/items/details');assert.ok(c5.searchParams.getAll('AssetTypeIds').includes('11'));assert.equal(c5.searchParams.get('BundleTypeIds'),'3');assert.equal(c5.searchParams.get('cursor'),'cursor+/?');assert.equal(c5.searchParams.has('Category'),false);assert.equal(c5.searchParams.get('SortAggregation'),'3');
+assert.equal(aq5('collectibles','price',3,'').searchParams.get('SalesTypeFilter'),'2');
+assert.equal(aq5('all','price',3,'').searchParams.has('SortAggregation'),false);
+assert.equal(aq5('animations','favorites',1,'').searchParams.get('BundleTypeIds'),'2');
+const answer5=await S5.generateAnswer('Question',{games:[]},{model:'not-used',key:key5},[],async(url,opt)=>{
+ assert.equal(url,'https://api.groq.com/openai/v1/chat/completions');assert.equal(opt.headers.Authorization,'Bearer '+key5);assert.equal(opt.redirect,'error');const b=JSON.parse(opt.body);assert.equal(b.model,'openai/gpt-oss-120b');assert.equal(b.max_completion_tokens,1200);assert.equal(b.reasoning_effort,'low');assert.ok(!b.tools);assert.ok(!opt.body.includes(key5));assert.equal(JSON.parse(b.messages[1].content).question,'Question');called5=true;return Response.json({choices:[{message:{content:'Evidence report.',reasoning:'Not returned'}}]});
 });assert.equal(answer5,'Evidence report.');assert.ok(called5);
 const {default:api5}=await import('./api/v5.js');
-const old5=globalThis.fetch;const envKeys5=['BLOXRANK_SUPABASE_URL','BLOXRANK_SUPABASE_KEY','BLOXRANK_ROBLOX_CLIENT_ID','BLOXRANK_ROBLOX_CLIENT_SECRET','BLOXRANK_ROBLOX_REDIRECT_URI','BLOXRANK_ROBLOX_SESSION_KEY','OPENAI_API_KEY','BLOXRANK_AI_DAILY_LIMIT'],prior5=Object.fromEntries(envKeys5.map(k=>[k,process.env[k]]));
+const old5=globalThis.fetch;const envKeys5=['BLOXRANK_SUPABASE_URL','BLOXRANK_SUPABASE_KEY','BLOXRANK_ROBLOX_CLIENT_ID','BLOXRANK_ROBLOX_CLIENT_SECRET','BLOXRANK_ROBLOX_REDIRECT_URI','BLOXRANK_ROBLOX_SESSION_KEY','OPENAI_API_KEY','GROQ_API_KEY','BLOXRANK_AI_DAILY_LIMIT'],prior5=Object.fromEntries(envKeys5.map(k=>[k,process.env[k]]));
 const do5=async (query,method='GET',body={},headers={})=>{const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};await api5({url:'/api/v5?'+query,method,body,headers},res);return res;};
 try{
- Object.assign(process.env,{BLOXRANK_SUPABASE_URL:'https://v5-test.supabase.co',BLOXRANK_SUPABASE_KEY:'sb_secret_test_1234567891234',BLOXRANK_ROBLOX_CLIENT_ID:'123456',BLOXRANK_ROBLOX_CLIENT_SECRET:'secret-123456789012345',BLOXRANK_ROBLOX_REDIRECT_URI:'https://bloxrank.example/api/roblox-auth',BLOXRANK_ROBLOX_SESSION_KEY:'ab'.repeat(32),OPENAI_API_KEY:key5});
+ Object.assign(process.env,{BLOXRANK_SUPABASE_URL:'https://v5-test.supabase.co',BLOXRANK_SUPABASE_KEY:'sb_secret_test_1234567891234',BLOXRANK_ROBLOX_CLIENT_ID:'123456',BLOXRANK_ROBLOX_CLIENT_SECRET:'secret-123456789012345',BLOXRANK_ROBLOX_REDIRECT_URI:'https://bloxrank.example/api/roblox-auth',BLOXRANK_ROBLOX_SESSION_KEY:'ab'.repeat(32),GROQ_API_KEY:key5});
  const auth5=await import('./lib/roblox-auth.js'),conf5=auth5.authConfig(),cookie5=auth5.sessionHeader(conf5,{token:'fixture-token',user:{subject:'1234'},expires:Date.now()+600000},600).split(';')[0],headers5={cookie:cookie5,origin:'https://bloxrank.example'};
  let quota5=true,paid5=0,writes5=0;
  globalThis.fetch=async(raw,opt)=>{
@@ -616,22 +631,22 @@ try{
   }
   if(u.hostname==='games.roblox.com')return Response.json({data:[{id:654321,rootPlaceId:765432,name:'Fixture Adventure',playing:1000}]});
   if(u.hostname==='apis.roblox.com'){assert.equal(u.searchParams.get('passView'),'Full');return Response.json({gamePasses:[{id:987654321,name:'VIP',price:99}],nextPageToken:'next'});}
-  if(u.hostname==='catalog.roblox.com')return Response.json({data:[{id:777123,itemType:'Asset',name:'Hat',price:99}],nextPageCursor:'more'});
-  if(u.hostname==='api.openai.com'){paid5++;assert.ok(!opt.body.includes('fixture-token'));return Response.json({output:[{type:'message',content:[{type:'output_text',text:'Grounded answer'}]}]});}
+  if(u.hostname==='catalog.roblox.com'){assert.equal(u.pathname,'/v2/search/items/details');if(u.searchParams.get('Keyword')==='locked')return Response.json({errors:[]},{status:403});return Response.json({data:[{id:777123,itemType:'Asset',name:'Hat',price:99}],nextPageCursor:'more'});}
+  if(u.hostname==='api.groq.com'){paid5++;assert.ok(!opt.body.includes('fixture-token'));return Response.json({choices:[{message:{content:'Grounded answer'}}]});}
   throw Error('Unexpected URL '+u);
  };
  assert.equal((await do5('mode=market&horizon=2')).code,400);
  const m=await do5('mode=market');assert.equal(m.code,200);assert.equal(m.body.games[0].forecast.status,'ready');assert.equal(m.body.coverage,999);
  const f=await do5('mode=forecast&ids=654321');assert.equal(f.body.games[0].forecast.status,'ready');
  const pp=await do5('mode=passes&ids=654321');assert.equal(pp.body.games[0].stats.median,99);assert.equal(pp.body.games[0].nextCursor,'next');
- const av=await do5('mode=avatar&category=all&sort=sales&period=3');assert.equal(av.body.items[0].price,99);assert.equal(av.body.nextCursor,'more');
+ const av=await do5('mode=avatar&category=all&sort=sales&period=3');assert.equal(av.body.items[0].price,99);assert.equal(av.body.nextCursor,'more');assert.match(av.body.key,/catalog-v2/);assert.equal((await do5('mode=avatar&category=all&sort=sales&period=3&q=locked')).code,403);
  assert.equal((await do5('mode=workspace')).code,401);assert.equal((await do5('mode=workspace','POST',{op:'save',revision:0,data:{watch:[],rules:[],predictions:[]}},{...headers5,origin:'https://evil.example'})).code,403);
  assert.equal(writes5,0);assert.equal((await do5('mode=workspace','GET',{},headers5)).code,200);
  assert.equal((await do5('mode=workspace','POST',{op:'save',revision:0,data:{watch:[],rules:[],predictions:[]}},headers5)).code,200);assert.equal(writes5,1);
  const ask={question:'Predict this game',ids:[654321],horizon:1};
  const free=await do5('mode=assistant','POST',ask);assert.equal(free.body.engine,'Evidence-based data assistant');assert.match(free.body.answer,/Fixture Adventure/);assert.equal(paid5,0);
  assert.equal((await do5('mode=assistant','POST',{...ask,generative:true})).code,403);
- const paid=await do5('mode=assistant','POST',{...ask,generative:true},headers5);assert.equal(paid.code,200);assert.equal(paid.body.engine,'Generative AI');assert.equal(paid5,1);
+ const paid=await do5('mode=assistant','POST',{...ask,generative:true},headers5);assert.equal(paid.code,200);assert.equal(paid.body.engine,'Generative AI');assert.equal(paid.body.provider,'Groq');assert.equal(paid5,1);
  quota5=false;assert.equal((await do5('mode=assistant','POST',{...ask,generative:true},headers5)).code,429);assert.equal(paid5,1);
 }finally{globalThis.fetch=old5;for(const k of envKeys5){if(prior5[k]===undefined)delete process.env[k];else process.env[k]=prior5[k];}}
 console.log('V5 tests passed: chronological forecasts and validation, freshness and source separation, zero values, prices and pagination, workspace validation and origin check, public data assistant, authorized generative AI payload and quota.');
