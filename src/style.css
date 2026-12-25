@@ -520,3 +520,12 @@ button[aria-pressed=true],.picker button[aria-pressed=true],.row .mini[aria-pres
 .archive-history svg{width:100%;max-width:100%}
 @media(min-width:760px){.archive-dashboard .archive-stat-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .catalog-page>.archive-dashboard{margin:12px 0}
+
+/* Owner-only authenticated collection control */
+.collector-control{min-width:0}
+.collector-form{display:grid;gap:8px;min-width:0;margin:12px 0}
+.collector-form label{color:var(--mute);font-size:.85rem;font-weight:600}
+.collector-form input,.collector-form button{width:100%;min-width:0}
+.collector-form button{background:var(--violet);color:var(--bg);font-weight:700}
+.collector-results{display:grid;gap:4px;margin:8px 0}
+.collector-control .compact-notice{display:grid;gap:6px;overflow-wrap:anywhere}

@@ -10,6 +10,6 @@ export default async function handler(req,res){
  try{
   const d=await archiveRPC(c,'br43_read',{p_mode:mode,p_id:mode==='history'?Number(id):null,p_search:search,p_sort:sort,p_page:page,p_days:days});
   if(!d||typeof d!=='object'||Array.isArray(d))throw Error('Invalid archive result');
-  cacheResponse(res,300);return res.status(200).json({...d,configured:true,indexingEnabled:c.enabled&&c.cronReady,source:'BloxRank archive · DevStack API observations',retrievedAt:new Date().toISOString()});
+  cacheResponse(res,mode==='status'?30:300);return res.status(200).json({...d,configured:true,indexingEnabled:c.enabled&&c.cronReady,source:'BloxRank archive · DevStack API observations',retrievedAt:new Date().toISOString()});
  }catch{return res.status(503).json({error:'Archive unavailable. Check database setup or try again later.'});}
 }
