@@ -5,6 +5,7 @@ import Directory from './directory.jsx';
 import Analytics from './analytics.jsx';
 const Connection=lazy(()=>import('./connection.jsx'));
 const Suite=lazy(()=>import('./suite.jsx'));
+const V5=lazy(()=>import('./v5.jsx'));
 import DiscoveryLab from './game-intelligence.jsx';
 import {validId} from './intelligence.js';
 import { view } from './logic.js';
@@ -30,7 +31,7 @@ export default function App() {
   const requested = hash.split('=')[0] || 'overview';
   const page = navItems.some(i=>i.id===requested)||requested==='search'||/^(game|place)-\d+$/.test(requested)?requested:'overview';
   const directory = ['players','groups'].includes(page);
-  const independent = directory || page==='search' || page==='games' || page==='connection' || /^(game|place)-/.test(page);
+  const independent = directory || page==='search' || page==='games' || page==='connection' || page==='v5' || /^(game|place)-/.test(page);
   const running = useRef(false);
   useEffect(() => {
     const read = () => {
@@ -86,7 +87,7 @@ export default function App() {
         {data ? 'This data is out of date. Showing the last successful snapshot.' : `Couldn’t load Roblox data: ${error}`}
         <button onClick={refresh}>Retry</button></div>}
 
-      {page==='connection'?<Suspense fallback={<p role="status">Loading Roblox API Connection…</p>}><Connection key={hash} param={hash.split('=')[1]} cmp={cmp} toggle={toggle}/></Suspense>:page==='suite'?<Suspense fallback={<p role="status">Loading intelligence suite…</p>}><Suite param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined} live={data}/></Suspense>:page==='search'?<Search key={hash} param={hash.slice(7)}/>:page==='watchlist'?<MySpace games={games}/>:page==='studios'?<Studio data={data}/>:page==='market'?<Market data={data}/>:directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'lab' ? <DiscoveryLab data={data} stale={!!stale} cmp={cmp} toggle={toggle}/> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
+      {page==='v5'?<Suspense fallback={<p role="status">Loading V5 intelligence…</p>}><V5 param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined}/></Suspense>:page==='connection'?<Suspense fallback={<p role="status">Loading Roblox API Connection…</p>}><Connection key={hash} param={hash.split('=')[1]} cmp={cmp} toggle={toggle}/></Suspense>:page==='suite'?<Suspense fallback={<p role="status">Loading intelligence suite…</p>}><Suite param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined} live={data}/></Suspense>:page==='search'?<Search key={hash} param={hash.slice(7)}/>:page==='watchlist'?<MySpace games={games}/>:page==='studios'?<Studio data={data}/>:page==='market'?<Market data={data}/>:directory ? <Directory key={page} kind={page==='players'?'player':'group'} param={hash.split('=')[1]} /> : page === 'lab' ? <DiscoveryLab data={data} stale={!!stale} cmp={cmp} toggle={toggle}/> : page === 'analytics' ? <Analytics data={data} stale={!!stale}/> : ['discover', 'stats', 'watchlist'].includes(page) ? <More key={hash} page={page} param={hash.split('=')[1]} data={data} favs={favs} star={star} /> : page !== 'leaderboard' ? <Pages page={page} param={hash.includes('=')?hash.slice(hash.indexOf('=')+1):undefined} data={data} favs={favs} star={star} cmp={cmp} toggle={toggle}
         status={!data ? 'Unavailable' : stale ? 'Stale' : 'Live'} /> : <>
       <section className="podium" aria-label="Top three">
         {games.slice(0, 3).map(g => <a key={g.id} href={link(g)} target="_blank" rel="noreferrer">
