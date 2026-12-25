@@ -625,3 +625,8 @@ button[aria-pressed=true],.picker button[aria-pressed=true],.row .mini[aria-pres
 .connection-chart-row b{text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .connection-policy{font-size:.88rem;opacity:.8}
 @media(min-width:760px){.connection-items{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-form{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-form form,.connection-form>small,.connection-form>.actions{grid-column:1/-1}.connection-form button{justify-self:start}}
+
+.web-index-status{border-top:1px solid var(--line,#38343f);padding-top:16px;margin-top:16px}
+.web-index-status .intel-heading{flex-wrap:wrap}
+.web-index-status .archive-stat-grid{margin-top:12px}
+.web-index-status .archive-stat-grid small{overflow-wrap:anywhere}

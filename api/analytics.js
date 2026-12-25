@@ -10,7 +10,7 @@ export default async function handler(req,res){
  if(req.method&&req.method!=='GET')return res.status(405).json({error:'GET only'});
  if(mode==='explore'){
   const view=q.get('view')||'all',page=Number(q.get('page')||1);
-  if(!exploreViews.includes(view)||!Number.isInteger(page)||page<1||page>667)return res.status(400).json({error:'Invalid discovery view or page'});
+  if(!exploreViews.includes(view)||!Number.isInteger(page)||page<1||page>1667)return res.status(400).json({error:'Invalid discovery view or page'});
   try{const data=await exploreIntelligence(view,page);cacheResponse(res,data.partial?60:180);return res.status(200).json({...data,source:'Verified Roblox metadata, DevStack charts and BloxRank archive',retrievedAt:new Date().toISOString()});}catch{return res.status(502).json({error:'Discovery temporarily unavailable. Retry to continue.'});}
  }
  if(mode==='scan'){

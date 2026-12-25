@@ -16,7 +16,7 @@ export default async function handler(req,res){
  if(!authorized(req,env.CRON_SECRET))return res.status(401).json({error:'Unauthorized'});
  if(!config)return res.status(503).json({error:'Archive database not configured'});
  try{
-  const d=await runIndexer({write:archiveWriter(config,randomUUID()),budget:new ArchiveBudget({maxRequests:10}),
+  const d=await runIndexer({write:archiveWriter(config,randomUUID()),budget:new ArchiveBudget({maxRequests:14}),
    retentionDays:int(env,'BLOXRANK_RETENTION_DAYS',90,7,90),newLimit:int(env,'BLOXRANK_NEW_PER_RUN',4,0,4),
    batchLimit:int(env,'BLOXRANK_BATCHES_PER_RUN',6,1,8)});
   return res.status(d.status==='partial'?503:200).json(d);

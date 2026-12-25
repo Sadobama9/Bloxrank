@@ -503,3 +503,74 @@ assert.equal(conn450.grantedUniverses({resource_infos:[{resources:{universe:{ids
 console.log('Roblox API Connection tests passed: PKCE, consent scopes, private account session, scoped inventory, resource authorization and rejection, aggregate analytics ticket isolation, events, community roles, profile ownership, no token exposure.');
 for(const [k,v] of Object.entries(prev441)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
 console.log('V4.4.1 passed: archive time-window evidence, keyword-free browsing, studio portfolios and creator verification, encrypted consent session, callback state protection, no shared badge cache, and authentication error handling.');
+
+// V4.6 real-public-HTML discovery fixtures (no live Roblox traffic).
+const W46=await import('./lib/web-discovery.js');
+const I46=await import('./lib/web-indexer.js');
+const robots46='User-agent: *\nDisallow: /*/badges/\nDisallow: /games/999/\nDisallow: /sitemap-games-hidden.xml\nAllow: /games/999/Allowed$\nSitemap: https://www.roblox.com/sitemap-games.xml';
+const pol46=W46.parseRobots(robots46);
+assert.equal(pol46.advertised,true);assert.equal(pol46.allowed('/sitemap-games.xml'),true);
+assert.equal(pol46.allowed('/games/999/x'),false);assert.equal(pol46.allowed('/games/999/Allowed'),true);assert.equal(pol46.allowed('/games/999/AllowedMore'),false);
+assert.equal(pol46.allowed('/en-us/badges/123'),false);
+assert.equal(W46.parseRobots('User-agent: *\nDisallow: /\nUser-agent: BloxRank\nAllow: /sitemap-games.xml').allowed('/sitemap-games.xml'),true);
+assert.equal(W46.parseRobots('User-agent: *\nCrawl-delay: 30').delay,30);
+assert.equal(W46.parseRobots('User-agent: *\nSitemap: https://evil.test/sitemap-games.xml').advertised,false);
+assert.equal(W46.gameLink('https://evil.test/games/123/Name'),null);
+assert.equal(W46.gameLink('https://www.roblox.com/games/123/Name?privateServerLinkCode=x'),null);
+assert.equal(W46.gameLink('https://www.roblox.com/games/123/%2fBad'),null);
+assert.deepEqual(W46.gameLink('https://www.roblox.com/en-us/games/123/Game-Name'),{placeId:123,path:'/en-us/games/123/Game-Name',slug:'Game Name'});
+assert.equal(W46.sitemapLink('https://evil.test/sitemap-games.xml'),null);
+assert.equal(W46.sitemapLink('/games/123/Thing'),null);
+const sitemap46='<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://www.roblox.com/sitemap-games-1.xml</loc></sitemap><sitemap><loc>https://www.roblox.com/sitemap-games-2.xml.gz</loc></sitemap><sitemap><loc>https://evil.test/sitemap-games.xml</loc></sitemap><sitemap><loc>https://www.roblox.com/sitemap-games-hidden.xml</loc></sitemap></sitemapindex>';
+assert.deepEqual(W46.parseSitemap(sitemap46).items,['/sitemap-games-1.xml','/sitemap-games-2.xml.gz','/sitemap-games-hidden.xml']);
+const links46='<urlset><url><loc>https://www.roblox.com/games/555/Public-Test</loc></url><url><loc>https://www.roblox.com/games/555/Duplicate</loc></url><url><loc>https://www.roblox.com/users/555/profile</loc></url><url><loc>https://www.roblox.com/games/556/Another-Game</loc></url></urlset>';
+assert.deepEqual(W46.parseSitemap(links46).items.map(g=>g.placeId),[555,556]);
+assert.throws(()=>W46.parseSitemap('<!DOCTYPE evil SYSTEM "http://evil.test">'+links46));
+const html46='<html><head></head><body><div id="game-detail-meta-data" data-place-name="Public &amp; Legit" data-universe-id="777" data-root-place-id="555" data-place-id="555"></div></body></html>';
+assert.deepEqual(W46.parseGameHTML(html46,555),{id:777,placeId:555});
+assert.equal(W46.parseGameHTML(html46,556),null);
+assert.equal(W46.parseGameHTML('<div data-universe-id="777"></div><div data-root-place-id="555" data-place-id="555"></div>',555),null);
+assert.equal(W46.parseGameHTML(html46+'<div data-universe-id="778" data-place-id="555" data-root-place-id="555"></div>',555),null);
+assert.equal(W46.officialRows({data:[{id:777,rootPlaceId:999,name:'Wrong'}]},null,[{id:777,placeId:555}]).length,0);
+let requests46=[],ops46=[],tick46=10000;
+const budget46=()=>new ArchiveBudget({maxRequests:14,clock:()=>tick46,sleep:async t=>{tick46+=t;},deadline:100000,fetcher:async(url,options)=>{
+ requests46.push(url);assert.ok(!options.headers.Cookie&&!options.headers.Authorization);assert.equal(options.redirect,'manual');
+ if(url.endsWith('/robots.txt'))return new Response(robots46);
+ if(url.endsWith('/sitemap-games.xml'))return new Response(sitemap46);
+ if(url.endsWith('/sitemap-games-1.xml'))return new Response(links46);
+ if(url.endsWith('/games/555/Public-Test'))return new Response(html46);
+ if(url.endsWith('/games/556/Another-Game'))return new Response('Not Found',{status:404});
+ if(url.includes('/v1/games/votes?'))return Response.json({data:[{id:777,upVotes:9,downVotes:1}]});
+ if(url.includes('/v1/games?'))return Response.json({data:[{id:777,rootPlaceId:555,name:'Verified title',playing:0,visits:10,favoritedCount:1},{id:888,rootPlaceId:666,name:'Unexpected'}]});
+ throw Error('Unexpected scrape URL '+url);
+}});
+const write46=async(op,data={})=>{ops46.push([op,data]);if(op==='web_seed')return {added:data.rows.length};if(op==='web_pick')return {places:W46.parseSitemap(links46).items,games:[]};return {};};
+const newBudget46=budget46(),ingest46=[];
+let report46=await I46.runWebIndex({budget:newBudget46,write:write46,claim:{runNumber:1,web:{enabled:true,seedDue:true,shard:0,offset:0}},ingest:async rows=>ingest46.push(...rows)});
+assert.equal(report46.webDiscovered,2);assert.equal(report46.webVerified,1);assert.equal(report46.webSeeded,2);assert.equal(ingest46[0].rating,90);assert.equal(ingest46[0].playing,0);assert.equal(ingest46[0].source,'Roblox public');
+assert.ok(ops46.some(([o,d])=>o==='web_defer'&&d.places.includes(556)));assert.ok(ops46.some(([o,d])=>o==='web_seed'&&d.shard===1&&d.offset===0));
+assert.equal(newBudget46.requests,7);assert.ok(!requests46.some(x=>x.includes('evil.test')||x.includes('hidden.xml')));
+await assert.rejects(I46.webRead(newBudget46,'/users/555/profile',{policy:pol46}));
+const restricted46=new ArchiveBudget({clock:()=>tick46,deadline:100000,sleep:async t=>{tick46+=t;},fetcher:async()=>new Response('limited',{status:429,headers:{'retry-after':'7200'}})});
+report46=await I46.runWebIndex({budget:restricted46,write:write46,claim:{web:{enabled:true,seedDue:true}},ingest:async()=>assert.fail('No data on rate limit')});assert.equal(report46.webResult,'rate limited');assert.equal(restricted46.requests,1);assert.ok(ops46.some(([o,d])=>o==='web_pause'&&d.seconds===7200));
+const prev46=archiveChanges([{universe_id:1,observed_at:new Date(t441-24*hour441).toISOString(),playing:100,source:'DevStack'},{universe_id:1,observed_at:new Date(t441-1000).toISOString(),playing:150,source:'Roblox public'}],[1],t441);
+assert.equal(prev46.size,0);
+console.log('V4.6 public-web crawl fixtures passed: robots rules, declared and nested sitemap, URL restrictions, HTML/game identity, batch metadata, zero observations, cursor, queue deferral, rate-limit cooldown, source-consistent growth.');
+const related46=W46.parsePublicGameLinks('<a href="/games/123/Related">Game</a><a href="https://www.roblox.com/games/123/Duplicate">Again</a><a href="/users/1/profile">Profile</a><a href="https://other.test/games/124/Other">Other</a><a href="/games/125/Private?privateServerLinkCode=x">Private</a><script>let x=\'<a href="/games/126/Fake">x</a>\';</script>');
+assert.deepEqual(related46.map(x=>x.placeId),[123]);
+assert.equal(W46.parseGameHTML('<script>'+html46+'</script>',555),null);
+console.log('V4.6 public HTML hyperlink discovery and script exclusion passed.');
+const {webMatches}=await import('./lib/archive-signals.js');
+const restoreFetch46=globalThis.fetch,env46=Object.fromEntries(envNames43.map(k=>[k,process.env[k]]));
+try{
+ process.env.BLOXRANK_SUPABASE_URL='https://web-fixture.supabase.co';process.env.BLOXRANK_SUPABASE_KEY='sb_secret_test_987654321012345';
+ globalThis.fetch=async(url,opts)=>{
+  const q=JSON.parse(opts.body);assert.equal(q.p_mode,'web');assert.equal(q.p_search,'Quest');assert.equal(new URL(url).hostname,'web-fixture.supabase.co');
+  return Response.json({games:[{placeId:123,name:'Quest URL Label',indexOnly:true,slugLabel:true},{placeId:0,name:'Invalid',indexOnly:true},{id:456,placeId:457,name:'Already verified'}],matched:3,coverage:3,done:true});
+ };
+ const stored=await webMatches('Quest');assert.deepEqual(stored.map(x=>x.placeId),[123]);assert.equal(stored[0].id,undefined);assert.equal(stored[0].playing,null);
+ const publicWeb=await call(archiveAPI,'/api/archive?mode=web&search=Quest');assert.equal(publicWeb.code,200);assert.match(publicWeb.body.source,/unverified/);
+ globalThis.fetch=async()=>Response.json({code:'P0001',message:'Invalid archive read'},{status:400});
+ const oldWeb=await call(archiveAPI,'/api/archive?mode=web');assert.equal(oldWeb.code,200);assert.equal(oldWeb.body.webMigrationRequired,true);
+}finally{globalThis.fetch=restoreFetch46;for(const k of envNames43){if(env46[k]===undefined)delete process.env[k];else process.env[k]=env46[k];}}
+console.log('V4.6 archive search tests passed: candidate lookup, unverified source, legacy schema detection.');
