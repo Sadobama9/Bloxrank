@@ -676,3 +676,48 @@ try{
 
 }finally{globalThis.fetch=old5;for(const k of envKeys5){if(prior5[k]===undefined)delete process.env[k];else process.env[k]=prior5[k];}}
 console.log('V5 tests passed: chronological forecasts and validation, freshness and source separation, zero values, prices and pagination, workspace validation and origin check, public data assistant, Cloudflare dual-model payloads, token estimates, cache, quotas, cooldown and no paid fallback.');
+
+// V5.5: source-aware observations, cohort/peer research, update windows, rank/price changes, journal.
+{
+ const {gameSignal,marketResearch,benchmark,updateImpact,avatarResearch,dailyBrief,sanitizeJournal,creatorActions}=await import('./lib/research.js');
+ const A=86400000,T=Date.UTC(2026,11,25,12);
+ const pts=Array.from({length:22},(_,i)=>({t:T-(21-i)*A,players:100+i*10,source:'DevStack'}));
+ const g={id:999,name:'Research Game',genre:'Adventure',playing:310,source:'DevStack',observedAt:new Date(T).toISOString(),points:pts};
+ const s=gameSignal(g,T);assert.equal(s.change24h,3.3);assert.equal(s.change7d,29.2);assert.equal(s.stage,'Growth signal');
+ assert.equal(gameSignal({...g,points:pts.map(({source,...p})=>p)},T).change24h,null);
+ assert.equal(gameSignal({...g,points:pts.map(p=>({...p,source:'Roblox public'}))},T).change24h,3.3); // latest same UTC instant stays as the actual history, no blend
+ const m=marketResearch({games:[g,...[1,2,3].map((x)=>({...g,id:x,name:'Peer '+x,points:pts.map(p=>({...p,players:p.players-x*20})),playing:310-x*20}))],eligible:4,archiveTotal:100},T);
+ assert.equal(m.observed,4);assert.equal(m.with7d,4);assert.equal(m.genres.length,1);assert.equal(benchmark(g,m.games,T).percentile,100);
+ assert.equal(benchmark(g,m.games.slice(0,2),T).percentile,null);
+ const imp=updateImpact(g,'2026-12-15',T);assert.equal(imp.status,'ready');assert.equal(imp.beforeN,7);assert.equal(imp.afterN,7);assert.ok(imp.change>0);
+ assert.equal(updateImpact(g,'2026-12-24',T).status,'insufficient');
+ const items=[{id:1,type:'Asset',name:'Hat',price:50,priceKind:'Listing'},{id:2,type:'Bundle',name:'Bundle',price:80,priceKind:'Resale asking price'}];
+ const key='catalog-v2|all|sales|3|';
+ const av=avatarResearch([{day:'2026-12-24',value:{key,items}},{day:'2026-12-25',value:{key,items:[{...items[1],price:100,priceKind:'Listing'},{...items[0],price:65}]}}]);
+ assert.equal(av.items[0].rankChange,1);assert.equal(av.items[0].priceChange,null);assert.equal(av.items[1].priceChange,15);assert.equal(av.history.length,2);
+ assert.equal(dailyBrief(m).rising.length,4);assert.ok(creatorActions(s,benchmark(g,m.games,T),imp,{known:3}).length>=3);
+ const journal=sanitizeJournal({projects:[],tasks:[{key:'one',title:'Test',done:true,metric:'Retention',privateToken:'noise'}],avatarWatch:[items[0],items[0]],genre:'Adventure'});
+ assert.equal(journal.avatarWatch.length,1);assert.equal(journal.tasks[0].privateToken,undefined);assert.equal(journal.tasks[0].done,true);
+ console.log('V5.5 research tests passed: cohort/source coverage, peers, update impact, avatar price-kind/rank, brief, journal.');
+}
+{
+ const {collectResearch,researchFeed,researchMarket}=await import('./lib/research-server.js');
+ const old=globalThis.fetch,config={url:'https://br55test.supabase.co',key:'test-key-not-real-secret-123'};
+ let calls=[],claimed=false;const snapshots={brief:[],avatar:[]},now=Date.now();
+ globalThis.fetch=async(u,o)=>{const url=new URL(u),method=url.pathname.split('/').at(-1),body=JSON.parse(o?.body||'{}');calls.push([url.hostname,method,body.p_op]);
+  if(method==='br55_daily_feed'){if(body.p_op==='claim'){const fresh=!claimed;claimed=true;return Response.json({brief:fresh,avatar:fresh});}if(body.p_op==='record'){snapshots[body.p_kind].push({day:new Date(now).toISOString().slice(0,10),value:body.p_value});return Response.json({stored:true});}if(body.p_op==='read')return Response.json({snapshots:snapshots[body.p_kind]});}
+  if(method==='br55_market')return Response.json({eligible:1,archiveTotal:10,genreOptions:['Adventure'],games:[{id:32,name:'Archive sample',genre:'Adventure',playing:50,source:'DevStack',observedAt:new Date(now).toISOString(),points:[{t:now-1000,players:50,source:'DevStack'}]}]});
+  if(url.hostname==='catalog.roblox.com')return Response.json({data:[{id:987,type:'Asset',itemType:'Asset',name:'Test Hat',price:25}]});
+  throw Error('Unexpected research request');
+ };
+ try{
+  assert.deepEqual(await collectResearch(config),{brief:'stored',avatar:'stored'});
+  assert.deepEqual(await collectResearch(config),{brief:'not due or cooling down',avatar:'not due or cooling down'});
+  assert.equal(calls.filter(x=>x[0]==='catalog.roblox.com').length,1);
+  assert.equal((await researchMarket('','',config)).observed,1);
+  assert.equal((await researchFeed('brief',config)).snapshots.length,1);
+  assert.equal((await researchFeed('avatar',config)).items[0].price,25);
+  assert.deepEqual(await collectResearch(config,{deadline:Date.now()+10}),{brief:'deferred',avatar:'deferred'});
+ }finally{globalThis.fetch=old;}
+ console.log('V5.5 collector tests passed: daily claim, stored brief/list, no duplicate provider requests, bounded deadline.');
+}

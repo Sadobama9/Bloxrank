@@ -7,15 +7,16 @@ const stamp=v=>v&&Number.isFinite(new Date(v).getTime())?new Date(v).toLocaleStr
 function CollectorControl({enabled,onComplete}){
  const input=useRef(null),running=useRef(false),[busy,setBusy]=useState(false),[result,setResult]=useState(null);
  async function run(e){
-  e.preventDefault();if(running.current||!input.current||!enabled)return;
+  e.preventDefault();const research=e.nativeEvent?.submitter?.value==='research';if(running.current||!input.current||!enabled)return;
   const secret=input.current.value;input.current.value='';
   if(secret.length<16){setResult({kind:'error',message:'Enter your existing CRON_SECRET (at least 16 characters).'});return;}
   if(location.protocol!=='https:'&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1'){setResult({kind:'error',message:'Use the secure HTTPS BloxRank site.'});return;}
   running.current=true;setBusy(true);setResult(null);
   try{
-   const r=await fetch('/api/indexer',{method:'GET',headers:{Authorization:'Bearer '+secret,Accept:'application/json'},cache:'no-store',redirect:'error',credentials:'same-origin',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(75000)});
+   const r=await fetch('/api/indexer'+(research?'?research=1':''),{method:'GET',headers:{Authorization:'Bearer '+secret,Accept:'application/json'},cache:'no-store',redirect:'error',credentials:'same-origin',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(75000)});
    const d=await r.json();
    if(r.status===401)setResult({kind:'error',message:'Incorrect CRON_SECRET. Check the value in Vercel and try again.'});
+   else if(r.ok&&d.mode==='research')setResult({kind:'ok',message:'Research snapshot check: briefing '+(d.research?.brief||'unknown')+' · avatar '+(d.research?.avatar||'unknown')+'.'});
    else if(r.ok&&d.status==='ok')setResult({kind:'ok',message:'Collection finished.',details:d});
    else if(r.ok&&d.status==='skipped')setResult({kind:'notice',message:'Collection skipped: it is already running, ran recently, or is paused. Check the archive status.'});
    else if(r.ok&&d.status==='disabled')setResult({kind:'notice',message:'Collector is disabled on this deployment.'});
@@ -29,9 +30,10 @@ function CollectorControl({enabled,onComplete}){
  {!enabled?<p>Enable the collector in Vercel first.</p>:<form className="collector-form" onSubmit={run} autoComplete="off">
  <label htmlFor="collector-secret">CRON_SECRET</label><input ref={input} id="collector-secret" type="password" autoComplete="off" placeholder="Enter your cron secret" required minLength={16} disabled={busy}/>
  <button className="play" type="submit" disabled={busy}>{busy?'Collecting…':'Run collector now'}</button>
+ <button type="submit" value="research" disabled={busy}>Collect daily research only</button>
  </form>}
  {busy&&<p role="status">Collecting public game stats. Keep this page open (up to one minute).</p>}
- {result&&<div className="compact-notice" role="status"><b>{result.message}</b>{result.details&&<div className="collector-results"><span>{fmt(result.details.saved)} observations saved</span><span>{fmt(result.details.updated)} game records processed</span><span>{fmt(result.details.seeded)} places queued</span><span>{fmt(result.details.requests)} upstream requests</span>{result.details.webDiscovered!=null&&<><span>{fmt(result.details.webDiscovered)} public links read</span><span>{fmt(result.details.webSeeded)} web links queued</span><span>{fmt(result.details.webVerified)} verified from web</span><span>Web: {result.details.webResult}</span></>}</div>}<small>Archive totals may take a few minutes to refresh. Do not repeatedly run the job.</small><button type="button" onClick={onComplete}>Refresh archive status</button></div>}
+ {result&&<div className="compact-notice" role="status"><b>{result.message}</b>{result.details&&<div className="collector-results"><span>{fmt(result.details.saved)} observations saved</span><span>{fmt(result.details.updated)} game records processed</span><span>{fmt(result.details.seeded)} places queued</span><span>{fmt(result.details.requests)} upstream requests</span>{result.details.research&&<span>Research: briefing {result.details.research.brief} · avatar {result.details.research.avatar}</span>}{result.details.webDiscovered!=null&&<><span>{fmt(result.details.webDiscovered)} public links read</span><span>{fmt(result.details.webSeeded)} web links queued</span><span>{fmt(result.details.webVerified)} verified from web</span><span>Web: {result.details.webResult}</span></>}</div>}<small>Archive totals may take a few minutes to refresh. Do not repeatedly run the job.</small><button type="button" onClick={onComplete}>Refresh archive status</button></div>}
  </details>;
 }
 export function ArchiveDashboard({compact=false}){
