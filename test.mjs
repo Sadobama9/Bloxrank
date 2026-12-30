@@ -721,3 +721,35 @@ console.log('V5 tests passed: chronological forecasts and validation, freshness 
  }finally{globalThis.fetch=old;}
  console.log('V5.5 collector tests passed: daily claim, stored brief/list, no duplicate provider requests, bounded deadline.');
 }
+
+// V5.6 economy lab: deterministic accounting, bounded values and file validation.
+{
+ const {exampleDraft,validateDraft,importDraft,simulate,compareDraft,resultsCSV}=await import('./lib/economy-lab.js');
+ const d=exampleDraft(),assertNear=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<=tol*Math.max(1,Math.abs(a),Math.abs(b)),a+' != '+b);
+ const simple={wallet:0,reward:10,actions:1,passive:0,fixedSink:0,sinkPct:0,firstCost:100,costGrowth:2,earnGrowth:2,minutesDay:20};
+ const shared={goal:2,days:1,targetWait:9};
+ const s=simulate(simple,shared);assert.equal(s.level,2);assert.equal(s.goalMinutes,20);assert.equal(s.goalDays,1);assert.equal(s.rows[0].wait,10);assert.equal(s.rows[1].wait,10);assert.equal(s.rows[0].paybackMinutes,10);assert.equal(s.overTarget,2);assert.equal(s.earned,300);assert.equal(s.upgradeSpend,300);assert.equal(s.endingWallet,0);
+ const after=simulate(simple,{...shared,days:2});assert.equal(after.earned,1100);assert.equal(after.endingWallet,800);
+ const immediate=simulate({...simple,wallet:300,reward:0},{...shared,days:1});assert.equal(immediate.goalMinutes,0);assert.equal(immediate.level,2);assert.equal(immediate.endingWallet,0);
+ const blocked=simulate({...simple,wallet:5,reward:0,fixedSink:2},shared);assert.equal(blocked.level,0);assert.equal(blocked.goalMinutes,null);assert.equal(blocked.unfunded,35);assert.equal(blocked.recurring,5);assert.equal(blocked.endingWallet,0);
+ const gated=simulate({...simple,sinkPct:100},shared);assert.equal(gated.level,0);assert.equal(gated.earned,gated.recurring);
+ const future=simulate({...simple,firstCost:1000},shared);assert.equal(future.blocked.reason,'Beyond comparison horizon');assert.equal(future.endingWallet,200);
+ assert.deepEqual(compareDraft({...d,b:{...d.a}}).a,compareDraft({...d,b:{...d.a}}).b);
+ assert.equal(validateDraft({...d,a:{...d.a,reward:''}}).valid,false);
+ assert.equal(validateDraft({...d,a:{...d.a,reward:null}}).valid,false);
+ assert.equal(validateDraft({...d,shared:{...d.shared,goal:2.2}}).valid,false);
+ assert.equal(validateDraft({...d,a:{...d.a,costGrowth:Infinity}}).valid,false);
+ assert.throws(()=>importDraft('{"version":9}'));assert.throws(()=>importDraft('x'.repeat(40001)));assert.throws(()=>importDraft(JSON.stringify({...d,a:{...d.a,wallet:-1}})));
+ assert.deepEqual(importDraft(JSON.stringify({...d,secret:'not copied'})),d);
+ assert.ok(!resultsCSV({...d,name:'=IMPORTDATA("bad")'}).includes('IMPORTDATA'));
+ // Deterministic pseudo-random stress cases across normal and extreme inputs.
+ let seed=17;const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ for(let i=0;i<500;i++){
+  const x={wallet:rnd()*1e5,reward:rnd()*1e5,actions:rnd()*100,passive:rnd()*1e4,fixedSink:rnd()*1e4,sinkPct:rnd()*100,firstCost:1+rnd()*1e6,costGrowth:1+2*rnd(),earnGrowth:1+2*rnd(),minutesDay:1+rnd()*1439};
+  const p=simulate(x,{goal:40,days:90,targetWait:30});
+  assert.ok(p.rows.length<=40&&p.endingWallet>=0&&p.unfunded>=0&&Number.isFinite(p.earned));
+  assertNear(p.startingWallet+p.earned,p.recurring+p.upgradeSpend+p.endingWallet);
+  for(let j=0;j<p.rows.length;j++)assert.ok(p.rows[j].totalMinutes<=p.horizon+1e-8&&p.rows[j].wait>=0&&(!j||p.rows[j].totalMinutes>=p.rows[j-1].totalMinutes));
+ }
+ console.log('V5.6 Economy Lab tests passed: exact milestones, post-goal flows, immediate/blocked/zero-income cases, accounting conservation (500 stress cases), input and file validation, CSV safety.');
+}

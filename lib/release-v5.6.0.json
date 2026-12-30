@@ -1,0 +1,13 @@
+{
+  "version": "5.6.0",
+  "name": "Economy Lab",
+  "date": "2026-12-30",
+  "parentVersion": "5.5.0",
+  "parentArchive": "BloxRank-V5.5-Research-Intelligence.zip",
+  "parentSha256": "05adb1fe8c9fe80fc90b21b7d4227b8271ed11481ce81b0875315bc041ac0bed",
+  "features": ["Local deterministic A/B game economy simulation", "Progression and upgrade bottleneck comparison", "Currency source/sink accounting", "Portable JSON and CSV", "Responsive layout"],
+  "newSql": [],
+  "newEnvironmentVariables": [],
+  "newDependencies": [],
+  "newOperatingCosts": false
+}
