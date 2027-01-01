@@ -1,0 +1,26 @@
+{
+  "version": "5.7.0-rc.2",
+  "targetVersion": "5.7.0",
+  "status": "candidate_not_for_deployment",
+  "date": "2026-12-31",
+  "parentVersion": "5.7.0-rc.1",
+  "parentSha256": "a6298c8d6577d90130a98160376bdd7fdc4f8d552baaeafc91d4e71620f3820c",
+  "lastVerifiedVersion": "5.6.0",
+  "features": [
+    "Opt-in approximate Wilson completion intervals and Newcombe independent-cohort difference interval",
+    "Resets assumption confirmation when data changes",
+    "Existing descriptive exports unchanged"
+  ],
+  "tests": {
+    "regression": "passed",
+    "intervalUnitAndStress": "passed",
+    "standaloneChromium320_390_768_1280": "passed",
+    "productionBuild": "blocked: registry DNS failure; vite not installed",
+    "actualGitHubUpdater": "unavailable in recovered archive",
+    "liveProvider": "not tested"
+  },
+  "newSql": [],
+  "newDependencies": [],
+  "newEnvironmentVariables": [],
+  "deploymentApproved": false
+}

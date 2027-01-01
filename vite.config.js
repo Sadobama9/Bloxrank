@@ -1,15 +1,5 @@
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
-import games from './api/games.js';
-import catalog from './api/catalog.js';
-import past from './api/past.js';
-import trends from './api/trends.js';
-import directory from './api/directory.js';
-import details from './api/details.js';
-import analytics from './api/analytics.js';
-import archive from './api/archive.js';
-import indexer from './api/indexer.js';
-import suite from './api/suite.js';
-import robloxAuth from './api/roblox-auth.js';
-const api={name:'api',configureServer(s){const routes={'/api/games':games,'/api/catalog':catalog,'/api/past':past,'/api/trends':trends,'/api/directory':directory,'/api/details':details,'/api/analytics':analytics,'/api/archive':archive,'/api/indexer':indexer,'/api/suite':suite,'/api/roblox-auth':robloxAuth};s.middlewares.use((req,res,next)=>{const handler=routes[new URL(req.url,'http://x').pathname];if(!handler)return next();res.status=c=>{res.statusCode=c;return res;};res.json=b=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(b));};handler(req,res).catch(e=>{res.status(500).json({error:e.message});});});}};
+import {devMiddleware} from './lib/dev-api.js';
+const api={name:'api',configureServer(server){server.middlewares.use(devMiddleware());}};
 export default defineConfig({plugins:[react(),api]});

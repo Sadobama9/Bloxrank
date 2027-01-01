@@ -1,0 +1,26 @@
+{
+  "version": "5.7.0-rc.3",
+  "status": "candidate_not_for_deployment",
+  "date": "2026-12-31",
+  "parentVersion": "5.7.0-rc.2",
+  "parentSha256": "bd34aa5f54a07cbb7e4249baff6c87c637c0586161dbbef19427587ed1c1b643",
+  "lastVerifiedVersion": "5.6.0",
+  "lastVerifiedSha256": "fd7476c49f11e4099255fa615f4a5c3acb776db969e6f3478fd7b79812962bb2",
+  "features": [
+    "Aggregate daily retention analysis with D1/D7/D30",
+    "Maturity-aware pending and missing cells, weighted rates and coverage",
+    "Before/after release comparison, CSV import/export, browser-only computation"
+  ],
+  "tests": {
+    "existingRegression": "passed",
+    "retentionUnitAnd500Stress": "passed",
+    "standaloneChromium320_390_768_1280": "passed",
+    "productionBuild": "blocked: dependency cache missing; npm ci timed out; vite unavailable",
+    "actualGitHubUpdater": "not recovered",
+    "liveProvider": "not tested"
+  },
+  "newSql": [],
+  "newDependencies": [],
+  "newEnvironmentVariables": [],
+  "deploymentApproved": false
+}

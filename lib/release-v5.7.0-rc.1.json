@@ -1,0 +1,27 @@
+{
+  "version": "5.7.0-rc.1",
+  "targetVersion": "5.7.0",
+  "status": "candidate_not_for_deployment",
+  "date": "2026-12-30",
+  "parentVersion": "5.6.0",
+  "parentArchive": "BloxRank-V5.6.0-Economy-Lab.zip",
+  "parentSha256": "fd7476c49f11e4099255fa615f4a5c3acb776db969e6f3478fd7b79812962bb2",
+  "features": [
+    "Aggregate funnel comparison and bottleneck diagnosis",
+    "Browser-only CSV import/export",
+    "Standalone responsive page and Intelligence navigation link"
+  ],
+  "tests": {
+    "existingRegression": "pass",
+    "funnelUnitAndStress": "pass",
+    "chromiumComponent": "pass",
+    "productionBuild": "blocked: npm registry DNS unavailable; no cached Vite",
+    "zipUpdater": "not available in recovered baseline; not tested",
+    "liveProvider": "not tested"
+  },
+  "newSql": [],
+  "newDependencies": [],
+  "newEnvironmentVariables": [],
+  "newOperatingCosts": false,
+  "deploymentApproved": false
+}

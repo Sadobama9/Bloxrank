@@ -1,0 +1,26 @@
+{
+  "version": "5.7.0",
+  "name": "Funnel & Retention Labs",
+  "date": "2027-01-01",
+  "status": "github_zip_update",
+  "parentVersion": "5.7.0-rc.4",
+  "parentSha256": "b13a5df016c4eb161dd0b644eb46d09b79914abf41212854cfc1034faf174960",
+  "lastVerifiedVersion": "5.6.0",
+  "lastVerifiedSha256": "fd7476c49f11e4099255fa615f4a5c3acb776db969e6f3478fd7b79812962bb2",
+  "updaterWorkflowSha256": "0b95af623d8cf1b24631b49ce4332a7f460765b1e658309cda2103e08ea8edfa",
+  "features": [
+    "Funnel Lab with optional final-step uncertainty intervals",
+    "Retention Lab for D1, D7 and D30 cohorts",
+    "Local V5 API support and upload archive validation"
+  ],
+  "relocatedTests": {
+    "test-funnel.mjs": "lib/tests/test-funnel.mjs",
+    "test-retention.mjs": "lib/tests/test-retention.mjs",
+    "test-dev-api.mjs": "lib/tests/test-dev-api.mjs",
+    "test-release-preflight.py": "lib/tests/test-release-preflight.py"
+  },
+  "newSql": [],
+  "newEnvironmentVariables": [],
+  "newDependencies": [],
+  "newOperatingCosts": false
+}

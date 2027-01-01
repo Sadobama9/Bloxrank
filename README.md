@@ -1,3 +1,31 @@
+# BloxRank V5.7.0 — Funnel Lab and Retention Lab
+
+1 January 2027 · Full update for the existing BloxRank ZIP updater
+
+## Upload from a phone
+
+1. Download **BloxRank-V5.7.0.zip**. Keep the filename and leave the ZIP intact.
+2. In your existing BloxRank GitHub repository, open the root of **main**. Upload this single file using **Add file → Upload files** and commit. Only one file matching `BloxRank-*.zip` may be present. The workflow in your repository stays in place.
+3. Check **Actions → BloxRank ZIP updater**. On success, the updater commits the extracted project as **Apply BloxRank ZIP update** and removes the ZIP. Check that the Vercel deployment of that commit reaches **Ready**.
+4. Open **Insights** on mobile or **Intelligence → BloxRank V5** on desktop. Open each lab and choose **Load demo** to check the update.
+
+Upgrading from V5.6 or an already configured V5.5 needs no extra SQL, environment variables, credentials, Vercel settings or dependencies. Earlier installations may still require the schema setup documented under their respective releases. Keep the existing project and data.
+
+## What's included
+
+- **Funnel Lab** at `/funnel-lab.html` compares ordered step counts for one or two cohorts. Import aggregate CSV or enter counts. Review completion, losses, optional uncertainty intervals and CSV exports. Use consistent definitions and fully elapsed windows.
+- **Retention Lab** at `/retention-lab.html` compares daily cohorts before and after a release. It calculates weighted exact-day D1, D7 and D30 retention and shows coverage. Missing observations and pending cohorts appear separately from zero returns.
+- Both labs run in the browser. Use authorized aggregate counts only. Each demo uses illustrative figures. The results describe the submitted data and cannot establish causality.
+- **Economy Lab** and earlier features are included. Production APIs, schema, AI configuration and schedules are unchanged from V5.6.
+
+## Maintainer notes
+
+The original updater accepts only specific root paths. The main suite remains at `test.mjs`. Four additional tests live under `lib/tests/`. Keep new tests there. The local development adapter includes all twelve routes and bounded JSON requests.
+
+Use Node.js 22 with `npm ci`, `npm test` and `npm run build`. Verify both lab HTML files in `dist/`. Run `python3 -B lib/tests/test-release-preflight.py` for ZIP fixtures. To check lineage, run `python3 -B lib/release-preflight.py candidate.zip baseline.zip parent.zip` with V5.6.0 as the baseline and V5.7.0-rc.4 as the parent for this release. This static check does not execute GitHub or Vercel. Historical release manifests record the status of those earlier packages only.
+
+## Earlier releases
+
 # BloxRank V5.6.0 — Economy Lab (30 December 2026, manual development run)
 Upgrade from V5.5: upload the complete V5.6.0 ZIP to the existing GitHub updater. No new SQL, environment variables, API routes, npm dependencies or cron changes. Keep the V5.5 database migrations if already applied; if upgrading directly from an older version, follow the previous migration instructions below. Open Intelligence → BloxRank V5 → Economy Lab (direct: #v5=economy-lab).
 
